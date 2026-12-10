@@ -118,15 +118,50 @@ By default Codex builds and Claude Code reviews. To change that, copy `config.ex
 | Field | Meaning |
 |---|---|
 | `agents` | `name → {argv, vendor}`. `argv` starts the agent interactively; the task is appended as its last argument. `vendor` is the model's maker. |
-| `builder` | the agent that writes the change |
+| `builder` | the agent that writes the change; may name a model and effort (see below) |
 | `reviewers` | agents that review, rotated across roles. Any agent from a builder's vendor is skipped. |
 | `roles` | review roles for large changes (`prompts/roles/<role>.md`); default security, edge cases, simplicity, UX |
 | `large_lines` | changed lines from which one reviewer per role is used (default 300) |
 | `max_rounds` | build/fix rounds before the user is asked (default 3) |
 | `verify`, `allowed` | the project's acceptance command, and the globs a change may touch |
+| `agents.<name>.only` | globs: the models offered for that agent (pi can list dozens) |
+| `agents.<name>.models` | per model: `use`, `tier`, `cost`, `vendor`; yours win over the CLI's list and research |
 
 Agents must not stop to ask permission: give each one flags that let it work in its worktree. To
-choose a model, put it in `argv`, for example `["pi", "--model", "..."]`.
+choose models and efforts, see [Models and effort](#models-and-effort).
+
+## Models and effort
+
+Anywhere drover takes an agent (`--agents`, `--agent`, `builder`, `reviewers`), it takes
+`agent[:model][@effort]`. A plain `agent` uses its CLI's default model and effort.
+
+```sh
+drover build <id> --agents pi:openrouter/moonshotai/kimi-k3@high
+drover review <id> --agent claude:opus@xhigh
+```
+
+drover passes them to Claude Code (`--model`, `--effort`), Codex (`-m`, `-c model_reasoning_effort=`)
+and pi (`--model`, `--thinking`). For another CLI, give its agent templates:
+`"model": ["--flag", "{model}"]`, `"effort": ["--flag", "{effort}"]`.
+
+The coordinator picks a model and effort per task (a fast, cheap one for simple work, a strong one at
+high effort for hard work and security reviews) from the menu:
+
+```sh
+drover models --refresh    # ask each CLI what it can run
+drover models --research   # find what each model is for, on the web
+drover models [agent...]   # the menu: maker, efforts, tier, cost, use
+```
+
+- `--refresh` asks each CLI: `claude --help`, `codex debug models`, `pi --list-models`. Codex says
+  what each model is for; the others give names only. `install.sh` runs it.
+- `--research` has an agent that can search the web (Claude Code by default; `--agent` picks
+  another) look each model up. Every answer needs a source link, or it is dropped. It searches for
+  the model's own name only, never the provider path, which can name a private server. Answers are
+  kept for 90 days; models without one are researched on the next run.
+- Results go to `~/.config/drover/models.json`. What you write under an agent's `models` wins.
+- An unknown model or effort is refused before any agent starts. The reviewer rule uses the model's
+  maker, from its name: pi running a Claude model can't be reviewed by Claude.
 
 ## Commands
 
@@ -144,6 +179,7 @@ drover verdict <id>                     # did every reviewer pass, with evidence
 drover fix <id>                         # failures and findings, verbatim, to the builder that owns them
 drover commit <id> -m "..."             # exactly the checked, reviewed tree
 drover close <id>                       # end the agents; worktrees and branches stay
+drover models [--refresh | --research] [agent...]   # see Models and effort
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # lanes
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N
@@ -193,6 +229,8 @@ reached.
   lists them. A worktree with untracked leftovers (`__pycache__`) needs
   `git worktree remove --force` once you have merged the task's branch.
 - In a council, nothing checks that a proposal doesn't name its author (the prompt forbids it).
+- pi's list doesn't say what its models are for, and can be long: set `only`, then
+  `drover models pi --research`. `codex debug models` is a debugging command and may change.
 - Best of N picks by the score alone. A score that doesn't measure what you want picks the wrong
   try. In one real run, the shortest try had renamed a public parameter, and review sent it back.
 

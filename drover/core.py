@@ -35,6 +35,17 @@ DEFAULTS = {
 }
 
 
+# What drover knows of each CLI, by its command's name; an agent's own config fields win.
+# model/effort: how a spec `agent:model@effort` reaches its command line;
+# search: what to add for web research (empty: it searches on its own; absent: it can't).
+KNOWN_CLIS = {
+    "claude": {"model": ["--model", "{model}"], "effort": ["--effort", "{effort}"], "search": []},
+    "codex": {"model": ["-m", "{model}"], "effort": ["-c", "model_reasoning_effort={effort}"],
+              "search": ["--search"]},
+    "pi": {"model": ["--model", "{model}"], "effort": ["--thinking", "{effort}"]},
+}
+
+
 class Fail(Exception):
     """A usage or setup error: printed as {"error": ...}, exit 2."""
 
@@ -81,21 +92,27 @@ def main_repo() -> Path:
     return Path(common).parent
 
 
-def load_config(repo: Path) -> dict:
+def config_home() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "drover"
+
+
+def load_config(repo: Path | None) -> dict:
     cfg = json.loads(json.dumps(DEFAULTS))
-    home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    for path in (home / "drover" / "config.json", repo / ".drover.json"):
-        if path.exists():
+    for path in (config_home() / "config.json", repo and repo / ".drover.json"):
+        if path and path.exists():
             try:
                 extra = json.loads(path.read_text())
             except json.JSONDecodeError as e:
                 raise Fail(f"{path}: {e}")
-            agents = {**cfg["agents"], **extra.pop("agents", {})}
+            agents = dict(cfg["agents"])
+            for key, a in extra.pop("agents", {}).items():  # field by field: keeps the default templates
+                agents[key] = {**agents.get(key, {}), **a}
             cfg.update(extra)
             cfg["agents"] = agents
     for key, a in cfg["agents"].items():
         if not isinstance(a.get("argv"), list) or not a["argv"] or not a.get("vendor"):
             raise Fail(f"agent {key!r} needs a non-empty argv list and a vendor")
+        cfg["agents"][key] = {**KNOWN_CLIS.get(Path(a["argv"][0]).name, {}), **a}
     return cfg
 
 
@@ -140,12 +157,6 @@ def render(name: str, **values) -> str:
     return string.Template((PROMPTS / name).read_text()).substitute(**values)
 
 
-def agent_argv(cfg: dict, key: str) -> list[str]:
-    if key not in cfg["agents"]:
-        raise Fail(f"unknown agent {key!r}; known: {', '.join(cfg['agents'])}")
-    return list(cfg["agents"][key]["argv"])
-
-
 def term_info(t: str) -> dict:
     info = hc("get", t, "--json")
     status = info.get("status")
@@ -159,6 +170,38 @@ def launch(st: dict, name: str, cwd: str, argv: list[str], prompt: str) -> str:
     r = hc("run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", *argv, prompt)
     st["pending"].append({"terminal": r["address"], "name": name, "turn": 0, "since": time.time()})
     return r["address"]
+
+
+def settled(p: dict, info: dict) -> bool:
+    return info["state"] == "finished" or (info["turn"] > p["turn"] and info["status"] in SETTLED)
+
+
+def wait_terminal(p: dict, began: float, deadline: float) -> dict:
+    """Until terminal p (as launch() recorded it) has taken a turn and stopped working.
+
+    `hc wait` alone can't be used: an agent started with its prompt as an argument reports idle at
+    turn 0 before it reads it, and that counts as stopped."""
+    stalled = False
+    while True:
+        info = term_info(p["terminal"])
+        if settled(p, info):
+            break
+        left = deadline - time.time()
+        if left <= 0:
+            break
+        if info["status"] in (None, "idle") and info["turn"] <= p["turn"]:
+            # counted from this call too: after someone answered a dialog, it gets a fresh start
+            if time.time() - max(p.get("since", 0), began) > BOOT_LIMIT:
+                stalled = True  # never took the task: a dialog on its screen, or the send was lost
+                break
+            time.sleep(min(2, left))  # hc wait would return at once on this idle
+        else:
+            hc("wait", p["terminal"], "--timeout", str(int(max(1, min(left, 120)))), "--json")
+    return {"name": p["name"], "terminal": p["terminal"], **info, "done": settled(p, info), "stalled": stalled}
+
+
+def needs_look(r: dict) -> bool:
+    return r["stalled"] or r["status"] in ("blocked", "error") or r["state"] == "finished"
 
 
 def stage(w: str, byproducts: list[str]) -> str:

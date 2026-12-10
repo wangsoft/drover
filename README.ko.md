@@ -109,15 +109,50 @@ drover는 [Herdr](https://herdr.dev)를 위해 만들어졌습니다. drover가 
 | 항목 | 의미 |
 |---|---|
 | `agents` | `이름 → {argv, vendor}`. `argv`는 에이전트를 대화형으로 시작하며, 작업은 마지막 인자로 붙습니다. `vendor`는 모델을 만든 회사입니다. |
-| `builder` | 변경을 작성하는 에이전트 |
+| `builder` | 변경을 작성하는 에이전트. 모델과 사고 강도도 지정할 수 있습니다(아래 참고) |
 | `reviewers` | 리뷰하는 에이전트. 역할마다 돌아가며 맡습니다. 작성자와 같은 회사의 에이전트는 건너뜁니다. |
 | `roles` | 큰 변경의 리뷰 역할(`prompts/roles/<role>.md`). 기본은 보안, 경계 상황, 단순성, UX |
 | `large_lines` | 역할마다 리뷰어를 한 명씩 붙이기 시작하는 변경 줄 수(기본 300) |
 | `max_rounds` | 사용자에게 묻기 전까지의 작성/수정 라운드 수(기본 3) |
 | `verify`, `allowed` | 프로젝트의 인수 명령과, 변경이 건드려도 되는 경로(glob) |
+| `agents.<이름>.only` | glob: 그 에이전트에서 고를 수 있는 모델(pi는 수십 개를 보여 줄 수 있습니다) |
+| `agents.<이름>.models` | 모델별 `use`, `tier`, `cost`, `vendor`. CLI 목록과 조사 결과보다 우선 |
 
 에이전트가 권한을 묻느라 멈추면 안 됩니다. 각 에이전트에 자기 worktree에서 일할 수 있는 플래그를 주세요.
-모델을 고르려면 `argv`에 넣습니다(예: `["pi", "--model", "..."]`).
+모델과 사고 강도를 고르는 방법은 [모델과 사고 강도](#모델과-사고-강도)를 보세요.
+
+## 모델과 사고 강도
+
+drover가 에이전트를 받는 곳(`--agents`, `--agent`, `builder`, `reviewers`)이면 어디서나
+`agent[:모델][@강도]`로 쓸 수 있습니다. `agent`만 쓰면 그 CLI의 기본 모델과 강도를 씁니다.
+
+```sh
+drover build <id> --agents pi:openrouter/moonshotai/kimi-k3@high
+drover review <id> --agent claude:opus@xhigh
+```
+
+drover는 이를 Claude Code(`--model`, `--effort`), Codex(`-m`, `-c model_reasoning_effort=`),
+pi(`--model`, `--thinking`)에 넘깁니다. 다른 CLI라면 그 에이전트에 템플릿을 적으세요:
+`"model": ["--플래그", "{model}"]`, `"effort": ["--플래그", "{effort}"]`.
+
+조율자는 작업마다 메뉴에서 모델과 강도를 고릅니다. 간단한 일에는 빠르고 싼 모델을, 어려운 일과 보안
+리뷰에는 강한 모델을 높은 강도로 씁니다.
+
+```sh
+drover models --refresh    # 각 CLI에 돌릴 수 있는 모델을 묻기
+drover models --research   # 각 모델의 용도를 웹에서 찾기
+drover models [agent...]   # 메뉴: 제조사, 강도, tier, 가격, 용도
+```
+
+- `--refresh`는 각 CLI에 직접 묻습니다: `claude --help`, `codex debug models`, `pi --list-models`.
+  Codex는 모델마다 용도도 알려 주지만 나머지는 이름만 줍니다. `install.sh`가 실행합니다.
+- `--research`는 웹 검색이 되는 에이전트(기본은 Claude Code, `--agent`로 변경)가 모델을 하나씩 찾아보게
+  합니다. 모든 답에는 출처 링크가 있어야 하며, 없으면 버립니다. 모델 자체의 이름만 검색하고 provider
+  경로는 검색하지 않습니다(사내 서버 이름이 들어 있을 수 있기 때문입니다). 결과는 90일 동안 보관되고,
+  결과가 없는 모델은 다음 실행 때 조사합니다.
+- 결과는 `~/.config/drover/models.json`에 들어갑니다. 에이전트의 `models`에 직접 적은 내용이 우선합니다.
+- 없는 모델이나 강도는 어떤 에이전트도 시작하기 전에 거부됩니다. 리뷰 규칙은 모델 이름으로 판단한
+  제조사로 적용됩니다: pi가 Claude 모델을 돌리면 Claude는 그것을 리뷰할 수 없습니다.
 
 ## 명령
 
@@ -135,6 +170,7 @@ drover verdict <id>                     # 모든 리뷰어가 근거와 함께 �
 drover fix <id>                         # 실패와 지적을 맡은 작성자에게 그대로 전달
 drover commit <id> -m "..."             # 검사와 리뷰를 거친 내용만 커밋
 drover close <id>                       # 에이전트 종료. worktree와 브랜치는 남음
+drover models [--refresh | --research] [agent...]   # "모델과 사고 강도" 참고
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # 레인
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N
@@ -171,6 +207,8 @@ drover propose <id>; drover judge <id>; drover tally <id>              #   제�
 - 레인과 시도는 각자 전용 worktree(`<repo>.drover/<id>--<part>`)와 브랜치를 가지며, `close`가 목록을 보여 줍니다.
   추적되지 않은 잔여물(`__pycache__`)이 있는 worktree는 브랜치를 병합한 뒤 `git worktree remove --force`가 필요합니다.
 - 위원회에서 제안에 작성자 이름이 들어갔는지 확인하는 장치는 없습니다(프롬프트로 금지할 뿐입니다).
+- pi의 목록은 모델의 용도를 알려 주지 않고 길어지기 쉽습니다. `only`를 설정한 뒤
+  `drover models pi --research`를 실행하세요. `codex debug models`는 디버그용 명령이라 바뀔 수 있습니다.
 - Best of N은 점수만으로 고릅니다. 점수가 정말 원하는 것을 재지 못하면 잘못된 시도를 고릅니다. 실제 실행에서
   가장 짧은 시도가 공개 매개변수 이름을 바꿨고, 리뷰에서 되돌려 보냈습니다.
 

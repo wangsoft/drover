@@ -13,10 +13,10 @@ import json
 import time
 from pathlib import Path
 
-from .core import (BOOT_LIMIT, PART_RE, SETTLED, Fail, agent_argv, apply_diff, changed_files, changed_lines,
-                   check_id, end_terminal, git, hc, launch, load, load_config, main_repo, matches, new_worktree,
-                   out, out_dir, render, run_shell, run_verify, save, stage, term_info, verify_reasons,
-                   worktree_of)
+from .core import (PART_RE, Fail, apply_diff, changed_files, changed_lines, check_id, end_terminal, git, hc,
+                   launch, load, load_config, main_repo, matches, needs_look, new_worktree, out, out_dir, render,
+                   run_shell, run_verify, save, stage, term_info, verify_reasons, wait_terminal, worktree_of)
+from .models import resolve
 from .review import read_review
 
 
@@ -96,54 +96,30 @@ def cmd_build(a) -> None:
     if st["mode"] == "council":
         raise Fail("a council task builds nothing: use `drover propose`")
     cfg = load_config(Path(st["repo"]))
-    agents = a.agents or [cfg["builder"]]
+    agents = [resolve(cfg, spec) for spec in a.agents or [cfg["builder"]]]  # all valid before any starts
     st["pending"] = []
     started = []
     for i, (name, part) in enumerate(st["parts"].items()):
-        key = agents[i % len(agents)]
+        r = agents[i % len(agents)]
         report = out_dir(part["worktree"]) / "build-report.md"
         report.unlink(missing_ok=True)
         prompt = render("build.md", goal=st["goal"], worktree=part["worktree"], base=st["base"],
                         allowed=part_scope(st, name), verify=st["verify"] or "(none)", report=report,
                         note=build_note(st, name))
-        t = launch(st, term_name(st, name), part["worktree"], agent_argv(cfg, key), prompt)
-        part.update(agent=key, vendor=cfg["agents"][key]["vendor"], terminal=t)
-        started.append({"part": name, "agent": key, "terminal": t, "report": str(report)})
+        t = launch(st, term_name(st, name), part["worktree"], r["argv"], prompt)
+        part.update(agent=r["spec"], vendor=r["vendor"], terminal=t)
+        started.append({"part": name, "agent": r["spec"], "terminal": t, "report": str(report)})
     save(st, d)
     out({"builders": started, "next": f"drover wait {a.id}"})
 
 
 def cmd_wait(a) -> None:
-    """Until every terminal of the last step has taken a turn and stopped working.
-
-    `hc wait --children all` can't be used: an agent started with its prompt as an argument
-    reports idle at turn 0 before it reads it, and that counts as stopped."""
+    """Until every terminal of the last step has taken a turn and stopped working."""
     st, d = load(a.id)
     began = time.time()
-    deadline = began + a.timeout
-    results = []
-    for p in st["pending"]:
-        stalled = False
-        while True:
-            info = term_info(p["terminal"])
-            if info["state"] == "finished" or (info["turn"] > p["turn"] and info["status"] in SETTLED):
-                break
-            left = deadline - time.time()
-            if left <= 0:
-                break
-            if info["status"] in (None, "idle") and info["turn"] <= p["turn"]:
-                # counted from this call too: after someone answered a dialog, it gets a fresh start
-                if time.time() - max(p.get("since", 0), began) > BOOT_LIMIT:
-                    stalled = True  # never took the task: a dialog on its screen, or the send was lost
-                    break
-                time.sleep(min(2, left))  # hc wait would return at once on this idle
-            else:
-                hc("wait", p["terminal"], "--timeout", str(int(max(1, min(left, 120)))), "--json")
-        done = info["state"] == "finished" or (info["turn"] > p["turn"] and info["status"] in SETTLED)
-        results.append({"name": p["name"], "terminal": p["terminal"], **info, "done": done, "stalled": stalled})
+    results = [wait_terminal(p, began, began + a.timeout) for p in st["pending"]]
     running = [r["name"] for r in results if not r["done"] and not r["stalled"]]
-    look = [r["name"] for r in results
-            if r["stalled"] or r["status"] in ("blocked", "error") or r["state"] == "finished"]
+    look = [r["name"] for r in results if needs_look(r)]
     settled = not running and not look
     if settled:
         st["pending"] = []

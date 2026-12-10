@@ -4,8 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .core import (PROMPTS, Fail, agent_argv, end_terminal, git, launch, load, load_config, out, render,
+from .core import (PROMPTS, Fail, end_terminal, git, launch, load, load_config, out, render,
                    save, stage)
+from .models import resolve, vendor_of
 
 
 def builder_vendors(st: dict) -> set[str]:
@@ -14,11 +15,11 @@ def builder_vendors(st: dict) -> set[str]:
 
 def pick_reviewer(cfg: dict, vendors: set[str], index: int, forced: str | None) -> str:
     if forced:
-        if cfg["agents"].get(forced, {}).get("vendor") in vendors:
+        if resolve(cfg, forced)["vendor"] in vendors:
             raise Fail(f"{forced!r} is a builder's vendor ({', '.join(sorted(vendors))}); a model judging its "
                        "own family's work is the bias this avoids")
         return forced
-    ok = [k for k in cfg["reviewers"] if cfg["agents"].get(k, {}).get("vendor") not in vendors]
+    ok = [k for k in cfg["reviewers"] if vendor_of(cfg, k) not in vendors]
     if not ok:
         raise Fail(f"no reviewer in {cfg['reviewers']} has a vendor other than the builders' "
                    f"({', '.join(sorted(vendors))})")
@@ -51,7 +52,7 @@ def cmd_review(a) -> None:
         prompt = render("review.md", worktree=st["worktree"], base=st["base"], goal=st["goal"],
                         verify=st["verify"] or "(none)", files="\n".join(st["files"]), result=result,
                         role=role_file.read_text(), previous=previous)
-        t = launch(st, f"{a.id}-r{rnd}-{role.replace('_', '')}", st["worktree"], agent_argv(cfg, key), prompt)
+        t = launch(st, f"{a.id}-r{rnd}-{role.replace('_', '')}", st["worktree"], resolve(cfg, key)["argv"], prompt)
         st["reviews"].setdefault(rnd, {})[role] = {"agent": key, "terminal": t, "result": str(result)}
         started.append({"role": role, "agent": key, "terminal": t})
     save(st, d)

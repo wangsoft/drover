@@ -112,15 +112,50 @@ drover は [Herdr](https://herdr.dev) のために作られています。drover
 | 項目 | 意味 |
 |---|---|
 | `agents` | `名前 → {argv, vendor}`。`argv` はエージェントを対話的に起動し、タスクは最後の引数として渡されます。`vendor` はモデルの開発元。 |
-| `builder` | 変更を書くエージェント |
+| `builder` | 変更を書くエージェント。モデルと思考の強さも指定できます（後述） |
 | `reviewers` | レビューするエージェント。役割ごとに順番に割り当てます。作り手と同じベンダーのものは除外。 |
 | `roles` | 大きな変更でのレビューの役割（`prompts/roles/<role>.md`）。既定はセキュリティ、エッジケース、シンプルさ、UX |
 | `large_lines` | 役割ごとに 1 体ずつレビュアーを付ける変更行数（既定 300） |
 | `max_rounds` | ユーザーに尋ねるまでの作成／修正ラウンド数（既定 3） |
 | `verify`、`allowed` | プロジェクトの受け入れコマンドと、変更してよいパス（glob） |
+| `agents.<名前>.only` | glob：そのエージェントで選べるモデル（pi は数十個並ぶことがあります） |
+| `agents.<名前>.models` | モデルごとの `use`、`tier`、`cost`、`vendor`。CLI の一覧や調査結果より優先 |
 
 エージェントは許可を求めて止まってはいけません。各エージェントに、自分の worktree で作業できるフラグを付けてください。
-モデルを指定するなら `argv` に書きます（例：`["pi", "--model", "..."]`）。
+モデルと思考の強さの選び方は[モデルと思考の強さ](#モデルと思考の強さ)を参照してください。
+
+## モデルと思考の強さ
+
+drover がエージェントを受け取るところ（`--agents`、`--agent`、`builder`、`reviewers`）ではどこでも
+`agent[:モデル][@強さ]` と書けます。`agent` だけなら、その CLI の既定のモデルと強さを使います。
+
+```sh
+drover build <id> --agents pi:openrouter/moonshotai/kimi-k3@high
+drover review <id> --agent claude:opus@xhigh
+```
+
+drover はこれを Claude Code（`--model`、`--effort`）、Codex（`-m`、`-c model_reasoning_effort=`）、
+pi（`--model`、`--thinking`）に渡します。ほかの CLI には、そのエージェントにテンプレートを書きます：
+`"model": ["--フラグ", "{model}"]`、`"effort": ["--フラグ", "{effort}"]`。
+
+調整役はタスクごとにメニューからモデルと強さを選びます。簡単な作業には速く安いもの、難しい作業や
+セキュリティレビューには強いモデルを高い強さで使います。
+
+```sh
+drover models --refresh    # 各 CLI に動かせるモデルをたずねる
+drover models --research   # 各モデルの用途を Web で調べる
+drover models [agent...]   # メニュー：開発元、強さ、tier、価格、用途
+```
+
+- `--refresh` は各 CLI に直接たずねます：`claude --help`、`codex debug models`、`pi --list-models`。
+  Codex は各モデルの用途も返しますが、ほかは名前だけです。`install.sh` が実行します。
+- `--research` は Web 検索できるエージェント（既定は Claude Code、`--agent` で変更可）に各モデルを調べさせ
+  ます。どの回答にも出典リンクが必要で、ないものは捨てられます。検索するのはモデル自身の名前だけで、
+  provider のパスは検索しません（社内サーバーの名前が入っていることがあるため）。結果は 90 日保持され、
+  結果のないモデルは次の実行で調べます。
+- 結果は `~/.config/drover/models.json` に入ります。エージェントの `models` にあなたが書いた内容が優先です。
+- 存在しないモデルや強さは、どのエージェントも起動する前に拒否されます。レビューの規則はモデル名から
+  判断した開発元で適用されます：pi が Claude のモデルを動かすなら、Claude はそれをレビューできません。
 
 ## コマンド
 
@@ -138,6 +173,7 @@ drover verdict <id>                     # 全レビュアーが証拠付きで�
 drover fix <id>                         # 失敗と指摘を、担当の作り手へそのまま渡す
 drover commit <id> -m "..."             # チェックとレビューを経た内容だけをコミット
 drover close <id>                       # エージェントを終了。worktree とブランチは残る
+drover models [--refresh | --research] [agent...]   # 「モデルと思考の強さ」を参照
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # レーン
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N
@@ -175,6 +211,8 @@ drover propose <id>; drover judge <id>; drover tally <id>              #   提�
 - レーンと試行はそれぞれ専用の worktree（`<repo>.drover/<id>--<part>`）とブランチを持ち、`close` が一覧を出します。
   未追跡の残りもの（`__pycache__`）がある worktree は、ブランチをマージしたあと `git worktree remove --force` が必要です。
 - 評議会では、提案に作者名が書かれていないかを確かめる仕組みはありません（プロンプトで禁止しているだけです）。
+- pi の一覧はモデルの用途を示さず、長くなりがちです。`only` を設定してから
+  `drover models pi --research` を実行してください。`codex debug models` はデバッグ用のコマンドで、変わることがあります。
 - Best of N はスコアだけで選びます。スコアが本当に欲しいものを測っていなければ、間違った試行を選びます。実際の実行では、
   最も短い試行が公開パラメータ名を変えており、レビューで差し戻されました。
 

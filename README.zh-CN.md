@@ -107,15 +107,48 @@ drover 是为 [Herdr](https://herdr.dev) 设计的：它启动的每个开发者
 | 字段 | 含义 |
 |---|---|
 | `agents` | `名字 → {argv, vendor}`。`argv` 以交互方式启动 agent，任务作为最后一个参数传入；`vendor` 是模型的厂商。 |
-| `builder` | 负责写改动的 agent |
+| `builder` | 负责写改动的 agent；可以带上模型和思考强度（见下文） |
 | `reviewers` | 负责评审的 agent，在各角色间轮换。与任一开发者同厂商的会被跳过。 |
 | `roles` | 大改动时的评审角色（`prompts/roles/<role>.md`）；默认是安全、边界情况、简洁、用户体验 |
 | `large_lines` | 改动行数达到多少时改为按角色各派一位评审（默认 300） |
 | `max_rounds` | 开发/修复最多几轮，之后询问用户（默认 3） |
 | `verify`、`allowed` | 项目的验收命令，以及改动允许触及的路径（glob） |
+| `agents.<名字>.only` | glob：这个 agent 可选的模型（pi 能列出几十个） |
+| `agents.<名字>.models` | 按模型写 `use`、`tier`、`cost`、`vendor`；优先于 CLI 列表和研究结果 |
 
-agent 不能停下来等待授权：给每个 agent 配上能在自己 worktree 里放手工作的参数。要指定模型，写进
-`argv`，比如 `["pi", "--model", "..."]`。
+agent 不能停下来等待授权：给每个 agent 配上能在自己 worktree 里放手工作的参数。选择模型和思考强度见
+[模型与思考强度](#模型与思考强度)。
+
+## 模型与思考强度
+
+凡是 drover 接受 agent 的地方（`--agents`、`--agent`、`builder`、`reviewers`），都可以写
+`agent[:模型][@强度]`。只写 `agent` 时，用它的 CLI 自己的默认模型和强度。
+
+```sh
+drover build <id> --agents pi:openrouter/moonshotai/kimi-k3@high
+drover review <id> --agent claude:opus@xhigh
+```
+
+drover 会把它们传给 Claude Code（`--model`、`--effort`）、Codex（`-m`、`-c model_reasoning_effort=`）
+和 pi（`--model`、`--thinking`）。其他 CLI 需要给它的 agent 配模板：
+`"model": ["--参数", "{model}"]`、`"effort": ["--参数", "{effort}"]`。
+
+调度者按任务从菜单里挑模型和强度：简单的活用快而便宜的，难题和安全评审用强模型、高强度。
+
+```sh
+drover models --refresh    # 问每个 CLI 能跑哪些模型
+drover models --research   # 上网查每个模型适合做什么
+drover models [agent...]   # 菜单：厂商、强度、档位、价格、用途
+```
+
+- `--refresh` 直接问各个 CLI：`claude --help`、`codex debug models`、`pi --list-models`。Codex 会说明
+  每个模型的用途，其他只给名字。`install.sh` 会运行它。
+- `--research` 让一个能联网搜索的 agent（默认 Claude Code，`--agent` 可换）逐个查模型。每条结果都要附来源
+  链接，否则丢弃。它只搜模型自己的名字，不会搜 provider 路径，因为那里可能是内部服务器的地址。结果保留 90
+  天；没有结果的模型下次运行时再查。
+- 结果写在 `~/.config/drover/models.json`。你在 agent 的 `models` 里写的内容优先。
+- 不存在的模型或强度会被拒绝，一个 agent 都不会启动。评审规则按模型名判断的厂商来执行：pi 跑 Claude
+  模型时，Claude 不能评审它。
 
 ## 命令
 
@@ -133,6 +166,7 @@ drover verdict <id>                     # 每位评审都通过了吗？证据�
 drover fix <id>                         # 把失败和问题原样交给负责的开发者
 drover commit <id> -m "..."             # 只提交检查并评审过的那份内容
 drover close <id>                       # 结束这些 agent；worktree 和分支保留
+drover models [--refresh | --research] [agent...]   # 见“模型与思考强度”
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # 车道
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N
@@ -171,6 +205,8 @@ agent 通过 `<worktree>/.drover/` 里的文件汇报。这个目录在 git 里�
 - 车道和尝试各有自己的 worktree（`<repo>.drover/<id>--<part>`）和分支，`close` 会列出它们。带有未跟踪残留
   （`__pycache__`）的 worktree，在你合并分支后需要 `git worktree remove --force`。
 - 委员会里，没有机制检查方案是否写了作者名字（只有提示词禁止）。
+- pi 的列表不说明模型用途，而且可能很长：先设 `only`，再运行 `drover models pi --research`。
+  `codex debug models` 是调试命令，可能随版本变化。
 - Best of N 只按分数挑选。分数若不能衡量你真正想要的，就会挑错。一次真实运行里，最短的那份改了一个公开参数名，
   被评审打了回去。
 

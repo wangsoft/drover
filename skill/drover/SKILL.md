@@ -29,6 +29,29 @@ Before starting, get from the user's message or the repo: the goal (precise, wit
 behaviour it touches), the acceptance command (`.drover.json` `verify`, else ask; empty only if
 the user says so), and allowed paths if the user limits scope. Pick a short id (`fix-login`).
 
+### Choose agents, models and effort
+
+Every place that takes an agent (`build --agents`, `review --agent`, `propose --agents`) takes a
+spec `agent[:model][@effort]`: `pi:openrouter/moonshotai/kimi-k3@high`, `codex:gpt-6.2-astra@xhigh`,
+`claude:opus`, `codex@low`. A plain `agent` uses its CLI's own default model and effort.
+
+Run `drover models` once per task, after triage. It lists each agent's models with their maker
+(`vendor`), efforts and, where known, `tier` (strong, balanced, fast), `cost` and `use`. Match them to
+the task:
+- simple: a `fast`, low-cost model, low effort.
+- medium: a `balanced` model, its default effort.
+- lanes: as medium per lane, or stronger for the lane that carries the design.
+- best of N: different vendors, strong or balanced: diverse tries win more often than identical ones.
+- council, and hard medium tasks: `strong` models, high effort.
+- reviewers: never the builder's vendor (drover refuses it). A `balanced` model is enough for most
+  roles; use a `strong` one, high effort, for security and for large changes.
+
+Prefer what `use`/`tier` say over what a name suggests: names don't say which model is stronger.
+With no `tier` or `use` for a model, choose from the ones that have them, or stay with the config's
+`builder` and `reviewers`. Say which you chose and why, in one line, with the triage. If
+`drover models` lists nothing, tell the user once that `drover models --refresh` (and
+`--research`) would let you choose, and go on with the defaults.
+
 ## 2. Medium path
 
 ```sh
@@ -125,7 +148,7 @@ agent in Herdr (it is listed under you) or with `hc attach <t>`.
 
 ## Report to the user
 
-Path chosen and why; branch and commit; for lanes, each lane's builder; for best of N, every
+Path chosen and why; the agents, models and efforts chosen and why; branch and commit; for lanes, each lane's builder; for best of N, every
 try's score and the winner; files changed; the last lines of the verify output; each
 round's check and verdict, with which agents built and reviewed; what is left uncommitted in the
 worktree. Never push, merge or delete worktrees — the user does that (`close` lists them).

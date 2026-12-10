@@ -1,11 +1,15 @@
 {
   "agents": {
-    "pi": { "argv": ["pi"], "vendor": "moonshot" },
+    "pi": { "argv": ["pi"], "vendor": "moonshot", "only": ["*/kimi-*", "*/glm-*", "*/deepseek-*"] },
     "claude": { "argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic" },
-    "codex": { "argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"], "vendor": "openai" }
+    "codex": {
+      "argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"],
+      "vendor": "openai",
+      "models": { "gpt-6.2-sol": { "use": "our default for everyday changes", "tier": "balanced" } }
+    }
   },
   "builder": "pi",
-  "reviewers": ["codex", "claude"],
+  "reviewers": ["codex", "claude:opus@high"],
   "roles": ["security", "edge_cases", "simplicity", "ux"],
   "large_lines": 300,
   "max_rounds": 3,

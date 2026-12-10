@@ -12,7 +12,12 @@ import shutil
 import string
 from pathlib import Path
 
-from .core import Fail, agent_argv, launch, load, load_config, out, render, save
+from .core import Fail, launch, load, load_config, out, render, save
+from .models import resolve, vendor_of
+
+
+def fsname(spec: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "_", spec)  # claude:opus@high -> claude_opus_high
 
 
 def slug(agent: str) -> str:
@@ -23,7 +28,7 @@ def default_proposers(cfg: dict) -> list[str]:
     """One agent per vendor: the builder, the reviewers, then any other configured agent."""
     seen, picked = set(), []
     for key in [cfg["builder"], *cfg["reviewers"], *cfg["agents"]]:
-        vendor = cfg["agents"].get(key, {}).get("vendor")
+        vendor = vendor_of(cfg, key)
         if vendor and vendor not in seen:
             seen.add(vendor)
             picked.append(key)
@@ -42,14 +47,15 @@ def cmd_propose(a) -> None:
     agents = a.agents or default_proposers(cfg)
     if len(agents) < 2:
         raise Fail("a council needs at least two agents (of different vendors, ideally)")
+    resolved = {key: resolve(cfg, key) for key in agents}  # all valid before any starts
     st["pending"] = []
     proposers = {}
     for i, key in enumerate(agents):
-        result = d / f"proposal-{key}.md"
+        result = d / f"proposal-{fsname(key)}.md"
         result.unlink(missing_ok=True)
         prompt = render("propose.md", goal=st["goal"], worktree=st["worktree"], result=result)
-        t = launch(st, f"{a.id}-p{i + 1}-{slug(key)}", st["worktree"], agent_argv(cfg, key), prompt)
-        proposers[key] = {"terminal": t, "result": str(result)}
+        t = launch(st, f"{a.id}-p{i + 1}-{slug(key)}", st["worktree"], resolved[key]["argv"], prompt)
+        proposers[key] = {"terminal": t, "result": str(result), "vendor": resolved[key]["vendor"]}
     st["council"] = {"proposers": proposers}
     save(st, d)
     out({"proposers": [{"agent": k, **v} for k, v in proposers.items()], "next": f"drover wait {a.id}"})
@@ -68,17 +74,17 @@ def cmd_judge(a) -> None:
         shutil.copyfile(proposers[author]["result"], d / "blind" / f"{letter}.md")
     st["pending"] = []
     judges = {}
-    vendor = lambda k: cfg["agents"].get(k, {}).get("vendor", k)  # noqa: E731
+    vendor = lambda k: proposers[k].get("vendor") or vendor_of(cfg, k) or k  # noqa: E731
     for i, key in enumerate(proposers):  # each judges, never a proposal of its own family
         letters = [L for L, author in blind.items() if vendor(author) != vendor(key)]
         if not letters:
             continue
-        result = d / f"judge-{key}.json"
+        result = d / f"judge-{fsname(key)}.json"
         result.unlink(missing_ok=True)
         files = "\n".join(f"- {L}: {d / 'blind' / f'{L}.md'}" for L in letters)
         prompt = render("judge.md", goal=st["goal"], worktree=st["worktree"], files=files, result=result,
                         example=json.dumps({"scores": {L: 7 for L in letters}, "best_ideas": {L: "..." for L in letters}}))
-        t = launch(st, f"{a.id}-j{i + 1}-{slug(key)}", st["worktree"], agent_argv(cfg, key), prompt)
+        t = launch(st, f"{a.id}-j{i + 1}-{slug(key)}", st["worktree"], resolve(cfg, key)["argv"], prompt)
         judges[key] = {"terminal": t, "result": str(result), "letters": letters}
     st["council"].update(blind=blind, judges=judges)
     save(st, d)

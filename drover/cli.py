@@ -11,9 +11,10 @@ setup error, 3 needs the user (rounds used up).
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
-from . import build, council, review
-from .core import Fail, out
+from . import build, council, models, review
+from .core import Fail, git, load_config, out
 
 
 def parser() -> argparse.ArgumentParser:
@@ -38,12 +39,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--score", help="best of N: command whose last line is a number, higher is better")
     s.add_argument("--council", action="store_true", help="propose and judge only; nothing is built")
     s = cmd("build", build.cmd_build, "start the builders in hc terminals")
-    s.add_argument("--agents", nargs="+", help="builder agents, rotated across lanes or tries")
+    s.add_argument("--agents", nargs="+", help="builders as agent[:model][@effort], rotated across lanes or tries")
     s = cmd("wait", build.cmd_wait, "until the last step's agents finished their turn")
     s.add_argument("--timeout", type=int, default=900)
     cmd("check", build.cmd_check, "stage, scope, verify, score, integrate, size the review")
     s = cmd("review", review.cmd_review, "start fresh read-only reviewers for this round")
-    s.add_argument("--agent")
+    s.add_argument("--agent", help="agent[:model][@effort]")
     s.add_argument("--roles", nargs="+")
     s = cmd("guard", review.cmd_guard, "did anything edit the worktree since the check?")
     s.add_argument("--restore", action="store_true")
@@ -58,7 +59,21 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--agents", nargs="+", help="default: one agent per vendor in the config")
     cmd("judge", council.cmd_judge, "council: each agent scores the others' proposals, authors hidden")
     cmd("tally", council.cmd_tally, "council: the ranking, authors revealed")
+    s = sub.add_parser("models", help="each agent's models and efforts; --refresh lists them, --research "
+                                      "looks up what each is for")
+    s.add_argument("agents", nargs="*", help="only these agents (default: all in the config)")
+    s.add_argument("--refresh", action="store_true", help="ask each agent's CLI what it can run")
+    s.add_argument("--research", action="store_true", help="have a web-searching agent find what each model is for")
+    s.add_argument("--agent", help="the researcher, agent[:model][@effort] (default: the first with \"search\")")
+    s.add_argument("--timeout", type=int, default=1800)
+    s.set_defaults(fn=cmd_models)
     return p
+
+
+def cmd_models(a) -> None:
+    """Works outside a git repository too: then only your own config is read."""
+    top = git(Path.cwd(), "rev-parse", "--show-toplevel", check=False).strip()
+    models.cmd_models(a, load_config(Path(top) if top else None))
 
 
 def main() -> None:
