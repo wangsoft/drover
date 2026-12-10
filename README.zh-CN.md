@@ -61,7 +61,12 @@ drover 按任务选择模式，并强制执行那些不应该依赖模型一面�
 git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
-它把 `drover` 命令链接到 `~/.local/bin`，把 `/drover` 技能链接到 `~/.claude/skills`。挪动目录后重新运行一次即可。
+它把 `drover` 命令链接到 `~/.local/bin`，把 `/drover` 技能链接到 `~/.agents/skills`（Codex、pi、Cursor、
+Gemini CLI 等都读这里）和 `~/.claude/skills`（Claude Code）。挪动目录后重新运行一次即可。
+
+其他技能目录的 agent，可以用 [`npx skills`](https://github.com/vercel-labs/skills) 添加技能：
+`npx skills add wangsoft/drover`。它仍然需要 `./install.sh` 安装的 `drover` 命令。调度者必须能运行 `hc`：
+Claude Code 和 pi 可以；Codex 在 `workspace-write` 沙箱里不行。
 
 ## 在 Herdr 中安装
 

@@ -63,7 +63,12 @@ drover はタスクごとにパターンを選び、モデルの言葉に頼る�
 git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
-`drover` コマンドを `~/.local/bin` に、`/drover` スキルを `~/.claude/skills` にリンクします。フォルダを移動したら再実行してください。
+`drover` コマンドを `~/.local/bin` に、`/drover` スキルを `~/.agents/skills`（Codex、pi、Cursor、
+Gemini CLI などが読みます）と `~/.claude/skills`（Claude Code）にリンクします。フォルダを移動したら再実行してください。
+
+ほかのスキルフォルダを使うエージェントには、[`npx skills`](https://github.com/vercel-labs/skills) でスキルを追加できます：
+`npx skills add wangsoft/drover`。その場合も `./install.sh` で入れる `drover` コマンドが必要です。調整役は `hc` を
+実行できなければなりません：Claude Code と pi はできますが、Codex は `workspace-write` サンドボックス内からはできません。
 
 ## Herdr でのインストール
 

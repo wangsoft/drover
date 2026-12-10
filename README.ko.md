@@ -61,7 +61,12 @@ drover는 작업마다 패턴을 고르고, 모델의 말에 기대면 안 되�
 git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
-`drover` 명령을 `~/.local/bin`에, `/drover` 스킬을 `~/.claude/skills`에 링크합니다. 폴더를 옮긴 뒤에는 다시 실행하세요.
+`drover` 명령을 `~/.local/bin`에, `/drover` 스킬을 `~/.agents/skills`(Codex, pi, Cursor, Gemini CLI 등이
+읽습니다)와 `~/.claude/skills`(Claude Code)에 링크합니다. 폴더를 옮긴 뒤에는 다시 실행하세요.
+
+다른 스킬 폴더를 쓰는 에이전트라면 [`npx skills`](https://github.com/vercel-labs/skills)로 스킬을 추가할 수 있습니다:
+`npx skills add wangsoft/drover`. 이때도 `./install.sh`로 설치하는 `drover` 명령이 필요합니다. 조율자는 `hc`를
+실행할 수 있어야 합니다: Claude Code와 pi는 되지만, Codex는 `workspace-write` 샌드박스 안에서는 안 됩니다.
 
 ## Herdr에서 설치
 

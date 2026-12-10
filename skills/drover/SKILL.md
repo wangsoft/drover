@@ -9,7 +9,10 @@ You are the coordinator. You decide; `drover` does the mechanical parts and is t
 checks. You do not edit the project's files yourself (except on the simple path, below).
 
 Requires: running inside an hc terminal (`$HC_TERMINAL_ID` set, e.g. a Herdr pane), `drover` on
-PATH, and a clean commit to start from (the builder sees only committed work).
+PATH, and a clean commit to start from (the builder sees only committed work). If `drover` is
+missing (this skill was installed alone, e.g. with `npx skills add`), tell the user to install it:
+`git clone https://github.com/wangsoft/drover && cd drover && ./install.sh`. A coordinator in a
+sandbox that can't reach `hc` (Codex's `workspace-write`) can't run drover.
 
 ## 1. Triage — pick one path, say which and why in one line
 

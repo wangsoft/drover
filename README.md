@@ -66,8 +66,14 @@ you ── /drover <goal> ──▶ coordinator (Claude Code, in a Herdr pane)
 git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
-This links the `drover` command into `~/.local/bin` and the `/drover` skill into
-`~/.claude/skills`. Re-run it after moving the folder.
+This links the `drover` command into `~/.local/bin`, and the `/drover` skill into `~/.agents/skills`
+(read by Codex, pi, Cursor, Gemini CLI and others) and `~/.claude/skills` (Claude Code). Re-run it
+after moving the folder.
+
+For an agent with another skills folder, add the skill with [`npx skills`](https://github.com/vercel-labs/skills):
+`npx skills add wangsoft/drover`. It still needs the `drover` command from `./install.sh`. The
+coordinator must be able to run `hc`: Claude Code and pi can; Codex can't from inside its
+`workspace-write` sandbox.
 
 ## Install in Herdr
 

@@ -1,14 +1,24 @@
 #!/bin/sh
-# Links drover onto PATH and the /drover skill into Claude Code. Re-run after moving the repo.
+# Links drover onto PATH and the /drover skill where agents look for skills:
+#   ~/.agents/skills  the shared folder (Codex, pi, Cursor, Gemini CLI, ... read it)
+#   ~/.claude/skills  Claude Code's own
+# Re-run after moving the repo. DROVER_SKILL_DIRS (space-separated) replaces the list.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-bin="${HC_ROUTE_BIN_DIR:-$HOME/.local/bin}"
-skills="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
-mkdir -p "$bin" "$skills"
+bin="${DROVER_BIN_DIR:-$HOME/.local/bin}"
+dirs="${DROVER_SKILL_DIRS:-$HOME/.agents/skills ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills}"
+mkdir -p "$bin"
 ln -sfn "$here/bin/drover" "$bin/drover"
-ln -sfn "$here/skill/drover" "$skills/drover"
 echo "drover -> $bin/drover"
-echo "/drover skill -> $skills/drover"
+for d in $dirs; do
+  if [ -e "$d/drover" ] && [ ! -L "$d/drover" ]; then  # someone's own copy: leave it
+    echo "skipped $d/drover: it is a folder, not drover's link; remove it to link this one"
+    continue
+  fi
+  mkdir -p "$d"
+  ln -sfn "$here/skills/drover" "$d/drover"
+  echo "/drover skill -> $d/drover"
+done
 command -v hc >/dev/null || echo "note: hc (herdr-core) is not on PATH"
 case ":$PATH:" in *":$bin:"*) ;; *) echo "note: add $bin to PATH" ;; esac
 
