@@ -132,8 +132,8 @@ class ModelsTest(Base):
         self.assertEqual(sorted(d["why"] for d in r["dropped"]),
                          ["no source link", "not one of the models asked about", "not one of the models asked about"])
         run = self.runs()[0]
-        self.assertTrue(run["argv"][0].endswith("claude"))  # the first agent with "search" researches
-        self.assertEqual(r["by"], "claude")
+        self.assertEqual(run["argv"][-1], "--search")  # the first agent that can search: codex, with its flag
+        self.assertEqual(r["by"], "codex")
         self.assertIn("codex:gpt-big", run["prompt"])
         self.assertNotIn("thing-1", run["prompt"])
         self.assertIn('pi:prox/auto/kimi-k9: search for "kimi-k9"', run["prompt"])

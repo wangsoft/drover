@@ -38,7 +38,8 @@ Every place that takes an agent (`build --agents`, `review --agent`, `propose --
 spec `agent[:model][@effort]`: `pi:openrouter/moonshotai/kimi-k3@high`, `codex:gpt-6.2-astra@xhigh`,
 `claude:opus`, `codex@low`. A plain `agent` uses its CLI's own default model and effort.
 
-Run `drover models` once per task, after triage. It lists each agent's models with their maker
+The agents are the ones the user chose in `drover setup` (any of Claude Code, Codex, pi, omp, Gemini
+CLI, opencode, Letta Code, or their own). Run `drover models` once per task, after triage. It lists each agent's models with their maker
 (`vendor`), efforts and, where known, `tier` (strong, balanced, fast), `cost` and `use`. Match them to
 the task:
 - simple: a `fast`, low-cost model, low effort.

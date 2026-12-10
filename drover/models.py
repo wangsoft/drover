@@ -107,7 +107,30 @@ def list_pi(exe: str) -> dict:
     return models
 
 
-LISTERS = {"claude": list_claude, "codex": list_codex, "pi": list_pi}
+def list_omp(exe: str) -> dict:
+    data = json.loads(run_cli([exe, "models", "ls", "--json"]))
+    return {m["selector"]: {"efforts": m.get("thinking") or ["off"], "context": m.get("contextWindow")}
+            for m in data.get("models", []) if m.get("selector") and m.get("kind", "chat") == "chat"}
+
+
+def list_gemini(exe: str) -> dict:
+    # "name (Display)" at the start of a line, its details indented below
+    return {line.split()[0]: {} for line in run_cli([exe, "--list-models"]).splitlines()
+            if line and not line[0].isspace() and not line.endswith(":")}
+
+
+def list_opencode(exe: str) -> dict:
+    return {line.strip(): {} for line in run_cli([exe, "models"]).splitlines() if "/" in line}
+
+
+def list_letta(exe: str) -> dict:
+    # reasoning levels are set inside letta (letta model set --reasoning), not per launch
+    return {m["handle"]: {"context": m.get("context_window_limit")}
+            for m in json.loads(run_cli([exe, "model", "list"])) if m.get("handle")}
+
+
+LISTERS = {"claude": list_claude, "codex": list_codex, "pi": list_pi, "omp": list_omp, "gemini": list_gemini,
+           "opencode": list_opencode, "letta": list_letta}
 
 
 def cmd_refresh(cfg: dict, keys: list[str]) -> dict:
@@ -115,7 +138,7 @@ def cmd_refresh(cfg: dict, keys: list[str]) -> dict:
     report = {}
     for key in keys:
         exe = cfg["agents"][key]["argv"][0]
-        lister = LISTERS.get(Path(exe).name)
+        lister = LISTERS.get(cfg["agents"][key].get("list") or Path(exe).name)
         if not lister:
             report[key] = {"skipped": f"drover can't list {Path(exe).name}'s models; add them under \"models\""}
             continue
@@ -213,7 +236,8 @@ def resolve(cfg: dict, spec: str) -> dict:
         if efforts and effort not in efforts:
             raise Fail(f"{spec}: effort must be one of {', '.join(efforts)}")
         argv += fill(a["effort"], effort=effort)
-    return {"spec": spec, "agent": key, "model": model, "effort": effort, "vendor": vendor, "argv": argv}
+    return {"spec": spec, "agent": key, "model": model, "effort": effort, "vendor": vendor, "argv": argv,
+            "task": a.get("task")}
 
 
 def vendor_of(cfg: dict, spec: str) -> str | None:
@@ -289,7 +313,7 @@ def cmd_research(cfg: dict, keys: list[str], spec: str | None, timeout: int) -> 
                             "use": "...", "sources": ["https://..."]}}}, ensure_ascii=False))
         argv = r["argv"] + list(cfg["agents"][r["agent"]].get("search") or [])
         st = {"pending": []}
-        launch(st, "drover-research", str(rdir), argv, prompt)
+        launch(st, "drover-research", str(rdir), argv, prompt, r["task"], result)
         job = {**st["pending"][0], "result": str(result), "asked": sorted(asked), "by": r["spec"]}
         pending.write_text(json.dumps(job))
     began = time.time()

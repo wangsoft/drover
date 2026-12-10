@@ -54,7 +54,8 @@ def cmd_propose(a) -> None:
         result = d / f"proposal-{fsname(key)}.md"
         result.unlink(missing_ok=True)
         prompt = render("propose.md", goal=st["goal"], worktree=st["worktree"], result=result)
-        t = launch(st, f"{a.id}-p{i + 1}-{slug(key)}", st["worktree"], resolved[key]["argv"], prompt)
+        t = launch(st, f"{a.id}-p{i + 1}-{slug(key)}", st["worktree"], resolved[key]["argv"], prompt,
+                   resolved[key]["task"], result)
         proposers[key] = {"terminal": t, "result": str(result), "vendor": resolved[key]["vendor"]}
     st["council"] = {"proposers": proposers}
     save(st, d)
@@ -84,7 +85,8 @@ def cmd_judge(a) -> None:
         files = "\n".join(f"- {L}: {d / 'blind' / f'{L}.md'}" for L in letters)
         prompt = render("judge.md", goal=st["goal"], worktree=st["worktree"], files=files, result=result,
                         example=json.dumps({"scores": {L: 7 for L in letters}, "best_ideas": {L: "..." for L in letters}}))
-        t = launch(st, f"{a.id}-j{i + 1}-{slug(key)}", st["worktree"], resolve(cfg, key)["argv"], prompt)
+        r = resolve(cfg, key)
+        t = launch(st, f"{a.id}-j{i + 1}-{slug(key)}", st["worktree"], r["argv"], prompt, r["task"], result)
         judges[key] = {"terminal": t, "result": str(result), "letters": letters}
     st["council"].update(blind=blind, judges=judges)
     save(st, d)

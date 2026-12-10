@@ -29,7 +29,8 @@ FAKE_HC = textwrap.dedent("""\
     elif cmd == "get":
         sends = sum(1 for line in open(os.environ["FAKE_HC_LOG"]) if json.loads(line)[:2] == ["send", sys.argv[2]])
         print(json.dumps({"state": "live", "turn": int(os.environ.get("FAKE_TURN", 1 + sends)),
-                          "status": {"state": os.environ.get("FAKE_STATUS", "done")}}))
+                          "status": None if os.environ.get("FAKE_STATUS") == "none"
+                          else {"state": os.environ.get("FAKE_STATUS", "done")}}))
     elif cmd == "read":
         print(os.environ.get("FAKE_SCREEN", ""))
     else:
@@ -48,7 +49,12 @@ class Base(unittest.TestCase):
         fake.write_text(FAKE_HC)
         fake.chmod(0o755)
         self.log = self.tmp / "hc.log"
-        self.env = {**os.environ, "DROVER_HC": str(fake), "FAKE_HC_LOG": str(self.log),
+        agents = self.tmp / "agents"  # the agents "installed" here: drover finds claude and codex
+        agents.mkdir()
+        for name in ("claude", "codex"):
+            (agents / name).write_text("#!/bin/sh\n")
+            (agents / name).chmod(0o755)
+        self.env = {**os.environ, "DROVER_HC": str(fake), "FAKE_HC_LOG": str(self.log), "DROVER_PATH": str(agents),
                     "XDG_CONFIG_HOME": str(self.tmp / "config"),
                     "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
                     "GIT_COMMITTER_EMAIL": "t@t"}

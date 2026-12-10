@@ -52,7 +52,8 @@ def cmd_review(a) -> None:
         prompt = render("review.md", worktree=st["worktree"], base=st["base"], goal=st["goal"],
                         verify=st["verify"] or "(none)", files="\n".join(st["files"]), result=result,
                         role=role_file.read_text(), previous=previous)
-        t = launch(st, f"{a.id}-r{rnd}-{role.replace('_', '')}", st["worktree"], resolve(cfg, key)["argv"], prompt)
+        r = resolve(cfg, key)
+        t = launch(st, f"{a.id}-r{rnd}-{role.replace('_', '')}", st["worktree"], r["argv"], prompt, r["task"], result)
         st["reviews"].setdefault(rnd, {})[role] = {"agent": key, "terminal": t, "result": str(result)}
         started.append({"role": role, "agent": key, "terminal": t})
     save(st, d)

@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import build, council, models, review, run
+from . import build, council, models, review, run, setup
 from .core import Fail, git, load_config, out
 
 
@@ -78,6 +78,13 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--agent", help="the researcher, agent[:model][@effort] (default: the first with \"search\")")
     s.add_argument("--timeout", type=int, default=1800)
     s.set_defaults(fn=cmd_models)
+    s = sub.add_parser("setup", help="find the installed coding agents and choose which take part")
+    s.add_argument("--agents", nargs="+", help="these take part (default: ask, or every installed one)")
+    s.add_argument("--builder", help="the default builder")
+    s.add_argument("--reviewers", nargs="+", help="the default reviewers")
+    s.add_argument("--probe", action="store_true", help="start each once, with no task, to see if it needs a login")
+    s.add_argument("--yes", action="store_true", help="don't ask: every installed agent takes part")
+    s.set_defaults(fn=setup.cmd_setup)
     return p
 
 

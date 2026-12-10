@@ -22,7 +22,7 @@ from pathlib import Path
 from .core import ROOT, Fail, hc, load, out, out_dir, save
 
 CLI = ROOT / "bin" / "drover"
-OPTION = re.compile(r"^\s*([❯›>»])?\s*(?:\d+[.)]\s*)?(yes|no|trust|don't|do not|exit|allow|cancel)\b", re.I)
+OPTION = re.compile(r"^[\s│|]*([❯›>»●◉])?\s*(?:\d+[.)]\s*)?(yes|no|trust|don't|do not|exit|allow|cancel)\b", re.I)
 YES = re.compile(r"\b(yes|trust|allow)\b", re.I)
 NO = re.compile(r"\b(no|don't|do not|exit|cancel)\b", re.I)
 
@@ -94,13 +94,14 @@ class Run:
     def needs(self, kind: str, code: int = 1, **detail) -> None:
         out({"needs": kind, "step": self.st.get("step"), **detail}, code)
 
-    def budget(self) -> None:
+    def budget(self, new_round: bool = True) -> None:
+        """Stop when the budget is used. Reviews don't start a round: the last round still gets one."""
         if not self.auto:
             return
         b, a = self.auto["budget"], self.auto
         minutes = (time.time() - a["started"]) / 60
         over = [k for k, used in (("rounds", self.st["round"]), ("agents", a["agents"]), ("minutes", minutes))
-                if used >= b[k]]
+                if used >= b[k] and (new_round or k != "rounds")]
         if over:
             self.stop("budget", used={"rounds": self.st["round"], "agents": a["agents"],
                                       "minutes": round(minutes)}, budget=b, over=over)
@@ -184,7 +185,7 @@ class Run:
         self.goto("built")
 
     def step_review(self) -> None:
-        self.budget()
+        self.budget(new_round=False)
         call("review", self.tid)
         self.goto("reviewed", review_redo=0)
 
@@ -206,14 +207,14 @@ class Run:
         if v.get("redo") or state == "look":
             if self.st.get("review_redo", 0) >= 1:
                 self.needs("review_failed", verdict=v, wait=w)
-            self.budget()
+            self.budget(new_round=False)
             roles = v.get("redo") or list(v["roles"])
             call("review", self.tid, "--roles", *roles)
             return self.goto("reviewed", review_redo=self.st.get("review_redo", 0) + 1)
         self.goto("fix")
 
     def step_review_again(self) -> None:
-        self.budget()
+        self.budget(new_round=False)
         call("review", self.tid)
         self.goto("reviewed")
 
@@ -222,7 +223,7 @@ class Run:
         if state != "ok":
             self.needs(state, wait=w)
         call("guard", self.tid, "--restore")  # proposers only write their proposal
-        self.budget()
+        self.budget(new_round=False)
         call("judge", self.tid)
         self.goto("judged")
 

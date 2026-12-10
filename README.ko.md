@@ -53,7 +53,8 @@ drover는 작업마다 패턴을 고르고, 모델의 말에 기대면 안 되�
 
 - PATH에 [herdr-core](https://herdr.dev)(`hc`). 조율 에이전트는 hc 터미널(예: Herdr 창) 안에서 실행합니다.
 - Python 3.9 이상과 git. 그 밖의 의존성은 없습니다.
-- 서로 다른 회사의 코딩 에이전트 두 개 이상(예: Claude Code, Codex, pi).
+- 코딩 에이전트 두 개 이상, 가능하면 서로 다른 회사의 것. drover는 Claude Code, Codex, pi, omp, Gemini CLI,
+  opencode, Letta Code를 알고 있고, 다른 것도 추가할 수 있습니다([에이전트](#에이전트) 참고).
 
 ## 설치
 
@@ -95,7 +96,8 @@ drover는 [Herdr](https://herdr.dev)를 위해 만들어졌습니다. drover가 
 
 ## 설정
 
-기본으로는 Codex가 작성하고 Claude Code가 리뷰합니다. 바꾸려면 `config.example.json`을
+drover는 이 컴퓨터에 설치된 코딩 에이전트를 씁니다. `drover setup`(`install.sh`가 실행)에서 어떤 에이전트가
+참여할지, 기본 작성자와 리뷰어를 고릅니다. 더 설정하려면 `config.example.json`을
 `~/.config/drover/config.json`(개인) 또는 `<repo>/.drover.json`(프로젝트, 이쪽이 우선)으로 복사합니다.
 
 ```json
@@ -125,6 +127,35 @@ drover는 [Herdr](https://herdr.dev)를 위해 만들어졌습니다. drover가 
 
 에이전트가 권한을 묻느라 멈추면 안 됩니다. 각 에이전트에 자기 worktree에서 일할 수 있는 플래그를 주세요.
 모델과 사고 강도를 고르는 방법은 [모델과 사고 강도](#모델과-사고-강도)를 보세요.
+
+## 에이전트
+
+drover는 어떤 에이전트에도 묶여 있지 않습니다. 아래 에이전트를 알고 있고, 설치된 것을 씁니다:
+
+| 에이전트 | 시작 방법 | 작업 전달 | 모델 | 강도 | hc에 상태 보고 |
+|---|---|---|---|---|---|
+| Codex | `codex`(workspace-write 샌드박스) | 마지막 인자 | `-m` | `-c model_reasoning_effort=` | 예 |
+| Claude Code | `claude --permission-mode auto` | 마지막 인자 | `--model` | `--effort` | 예 |
+| pi | `pi` | 마지막 인자 | `--model` | `--thinking` | 예 |
+| omp | `omp` | 마지막 인자 | `--model` | `--thinking` | 예 |
+| Gemini CLI | `gemini --yolo` | 마지막 인자 | `-m` | — | 아니요 |
+| opencode | `opencode --auto` | `--prompt` | `-m` | — | 아니요 |
+| Letta Code | `letta --new` | 준비되면 입력 | `-m` | letta 안에서 설정 | 아니요 |
+
+`drover setup`은 버전과 함께 목록을 보여 주고 어떤 것을 참여시킬지 묻습니다. `--probe`는 각 에이전트를 작업 없이
+(모델 호출 없이) 한 번 시작해 먼저 로그인이 필요한지 확인합니다.
+
+에이전트의 차례는 hc에 그렇게 보고할 때 끝납니다. 상태를 보고하지 않는 에이전트는 결과 파일을 쓰고 3초 동안
+건드리지 않으면 끝난 것으로 봅니다. 상태를 보고하지 않는 에이전트가 멈춘 것은 화면의 대화 상자(신뢰, 로그인)로,
+또는 결과 파일 없이 3분 동안 변하지 않는 화면(API 키가 없는 등 보고하지 못하는 오류)으로 알아챕니다. Gemini CLI, opencode, Letta Code는 `--help`와 대조해 확인했습니다(버전은 `drover/agents.json`).
+
+다른 코딩 CLI도 참여할 수 있습니다. 권한을 묻지 않고 대화형으로 시작하는 명령을 적으세요. 작업이 마지막 인자면
+`task`는 생략하고, 입력해야 하면 `"send"`로 적습니다:
+
+```json
+"agents": { "mycli": { "argv": ["mycli", "--yes"], "vendor": "acme",
+                       "task": ["--prompt"], "model": ["--model", "{model}"] } }
+```
 
 ## 모델과 사고 강도
 
@@ -199,6 +230,7 @@ drover verdict <id>                     # 모든 리뷰어가 근거와 함께 �
 drover fix <id>                         # 실패와 지적을 맡은 작성자에게 그대로 전달
 drover commit <id> -m "..."             # 검사와 리뷰를 거친 내용만 커밋
 drover close <id>                       # 에이전트 종료. worktree와 브랜치는 남음
+drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # 참여할 에이전트 고르기
 drover models [--refresh | --research] [agent...]   # "모델과 사고 강도" 참고
 drover run <id> [--timeout 480]                     # 루프를 스스로 돌림. 완료나 결정이 필요할 때까지
 

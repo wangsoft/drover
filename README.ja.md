@@ -55,7 +55,8 @@ drover はタスクごとにパターンを選び、モデルの言葉に頼る�
 
 - PATH 上の [herdr-core](https://herdr.dev)（`hc`）。調整役のエージェントは hc ターミナル（たとえば Herdr のペイン）内で動かします。
 - Python 3.9 以上と git。ほかの依存はありません。
-- ベンダーの異なるコーディングエージェントを 2 つ以上（Claude Code、Codex、pi など）。
+- コーディングエージェントを 2 つ以上、できればベンダーの異なるもの。drover は Claude Code、Codex、pi、omp、
+  Gemini CLI、opencode、Letta Code を知っていて、ほかも追加できます（[エージェント](#エージェント)を参照）。
 
 ## インストール
 
@@ -98,7 +99,8 @@ drover は [Herdr](https://herdr.dev) のために作られています。drover
 
 ## 設定
 
-既定では Codex が作り、Claude Code がレビューします。変えるには `config.example.json` を
+drover はこのマシンにインストールされたコーディングエージェントを使います。`drover setup`（`install.sh` が実行）で、
+どれが参加するか、既定の作り手とレビュアーを選びます。さらに設定するには `config.example.json` を
 `~/.config/drover/config.json`（個人）または `<repo>/.drover.json`（プロジェクト。こちらが優先）にコピーします。
 
 ```json
@@ -128,6 +130,37 @@ drover は [Herdr](https://herdr.dev) のために作られています。drover
 
 エージェントは許可を求めて止まってはいけません。各エージェントに、自分の worktree で作業できるフラグを付けてください。
 モデルと思考の強さの選び方は[モデルと思考の強さ](#モデルと思考の強さ)を参照してください。
+
+## エージェント
+
+drover はどのエージェントにも縛られません。次のものを知っていて、インストールされているものを使います：
+
+| エージェント | 起動 | タスクの渡し方 | モデル | 強さ | hc への状態報告 |
+|---|---|---|---|---|---|
+| Codex | `codex`（workspace-write サンドボックス） | 最後の引数 | `-m` | `-c model_reasoning_effort=` | あり |
+| Claude Code | `claude --permission-mode auto` | 最後の引数 | `--model` | `--effort` | あり |
+| pi | `pi` | 最後の引数 | `--model` | `--thinking` | あり |
+| omp | `omp` | 最後の引数 | `--model` | `--thinking` | あり |
+| Gemini CLI | `gemini --yolo` | 最後の引数 | `-m` | — | なし |
+| opencode | `opencode --auto` | `--prompt` | `-m` | — | なし |
+| Letta Code | `letta --new` | 準備ができてから入力 | `-m` | letta 内で設定 | なし |
+
+`drover setup` はバージョン付きで一覧を出し、どれを参加させるかたずねます。`--probe` は各エージェントをタスクなし
+（モデル呼び出しなし）で一度起動し、先にログインが必要かを確かめます。
+
+エージェントのターンは、hc にそう報告したときに終わります。状態を報告しないエージェントは、結果ファイルを書いて
+3 秒間触らなくなったときに終わりとみなします。状態を報告しないエージェントが止まっていることは、画面の
+ダイアログ（信頼、ログイン）か、結果ファイルがないまま 3 分間変わらない画面（API キーがないなど、報告できない
+エラー）でわかります。Gemini CLI、opencode、Letta Code は `--help` と照らし合わせて確認しています
+（バージョンは `drover/agents.json`）。
+
+ほかのコーディング CLI も参加できます。許可を求めずに対話的に起動するコマンドを書きます。タスクが最後の引数なら
+`task` は省略、入力が必要なら `"send"` です：
+
+```json
+"agents": { "mycli": { "argv": ["mycli", "--yes"], "vendor": "acme",
+                       "task": ["--prompt"], "model": ["--model", "{model}"] } }
+```
 
 ## モデルと思考の強さ
 
@@ -203,6 +236,7 @@ drover verdict <id>                     # 全レビュアーが証拠付きで�
 drover fix <id>                         # 失敗と指摘を、担当の作り手へそのまま渡す
 drover commit <id> -m "..."             # チェックとレビューを経た内容だけをコミット
 drover close <id>                       # エージェントを終了。worktree とブランチは残る
+drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # 参加するエージェントを選ぶ
 drover models [--refresh | --research] [agent...]   # 「モデルと思考の強さ」を参照
 drover run <id> [--timeout 480]                     # ループを自動で回す。完了か判断が必要になるまで
 

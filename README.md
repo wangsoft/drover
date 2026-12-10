@@ -58,7 +58,8 @@ you ── /drover <goal> ──▶ coordinator (Claude Code, in a Herdr pane)
 - [herdr-core](https://herdr.dev) (`hc`) on PATH. The coordinating agent runs inside an hc
   terminal, for example a Herdr pane.
 - Python 3.9+ and git. No other dependencies.
-- At least two coding agents from different vendors, for example Claude Code, Codex or pi.
+- At least two coding agents, ideally from different vendors. drover knows Claude Code, Codex, pi, omp,
+  Gemini CLI, opencode and Letta Code, and any other can be added (see [Agents](#agents)).
 
 ## Install
 
@@ -105,7 +106,8 @@ checks and verdicts, and which agents built and reviewed.
 
 ## Configure
 
-By default Codex builds and Claude Code reviews. To change that, copy `config.example.json` to
+drover uses the coding agents installed here; `drover setup` (which `install.sh` runs) chooses which
+take part, and the default builder and reviewers. For more, copy `config.example.json` to
 `~/.config/drover/config.json` (yours) or `<repo>/.drover.json` (per project; it wins):
 
 ```json
@@ -135,6 +137,37 @@ By default Codex builds and Claude Code reviews. To change that, copy `config.ex
 
 Agents must not stop to ask permission: give each one flags that let it work in its worktree. To
 choose models and efforts, see [Models and effort](#models-and-effort).
+
+## Agents
+
+drover isn't tied to any agent. It knows these, and uses the ones installed:
+
+| Agent | Starts as | Gets its task | Model | Effort | Status to hc |
+|---|---|---|---|---|---|
+| Codex | `codex` (workspace-write sandbox) | last argument | `-m` | `-c model_reasoning_effort=` | yes |
+| Claude Code | `claude --permission-mode auto` | last argument | `--model` | `--effort` | yes |
+| pi | `pi` | last argument | `--model` | `--thinking` | yes |
+| omp | `omp` | last argument | `--model` | `--thinking` | yes |
+| Gemini CLI | `gemini --yolo` | last argument | `-m` | — | no |
+| opencode | `opencode --auto` | `--prompt` | `-m` | — | no |
+| Letta Code | `letta --new` | typed in once it is ready | `-m` | set inside letta | no |
+
+`drover setup` lists them with their versions and asks which take part; `--probe` starts each once
+with no task (no model call) to see whether it needs a login first.
+
+An agent's turn is over when it says so to hc, or, for one that doesn't report a status, when its
+result file is written and left alone for 3 seconds. One without a status that is stuck is found by
+the dialog on its screen (trust, login), or by a screen that hasn't changed for 3 minutes with no
+result (an error it can't report, such as a missing API key). Gemini CLI, opencode and Letta Code are checked against
+their `--help` (versions in `drover/agents.json`).
+
+Any other coding CLI can take part. Add the command that starts it interactively without asking
+for permission; `task` is left out when the task is its last argument, or `"send"` to type it in:
+
+```json
+"agents": { "mycli": { "argv": ["mycli", "--yes"], "vendor": "acme",
+                       "task": ["--prompt"], "model": ["--model", "{model}"] } }
+```
 
 ## Models and effort
 
@@ -213,6 +246,7 @@ drover verdict <id>                     # did every reviewer pass, with evidence
 drover fix <id>                         # failures and findings, verbatim, to the builder that owns them
 drover commit <id> -m "..."             # exactly the checked, reviewed tree
 drover close <id>                       # end the agents; worktrees and branches stay
+drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # which agents take part
 drover models [--refresh | --research] [agent...]   # see Models and effort
 drover run <id> [--timeout 480]                     # the loop by itself, until done or a decision
 

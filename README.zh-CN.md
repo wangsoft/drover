@@ -53,7 +53,8 @@ drover 按任务选择模式，并强制执行那些不应该依赖模型一面�
 
 - PATH 里有 [herdr-core](https://herdr.dev)（`hc`）。调度 agent 运行在 hc 终端里，比如 Herdr 的窗格。
 - Python 3.9+ 和 git，没有其他依赖。
-- 至少两个来自不同厂商的编码 agent，比如 Claude Code、Codex 或 pi。
+- 至少两个编码 agent，最好来自不同厂商。drover 认识 Claude Code、Codex、pi、omp、Gemini CLI、opencode
+  和 Letta Code，其他的也能加进来（见 [Agent](#agent)）。
 
 ## 安装
 
@@ -93,7 +94,8 @@ drover 是为 [Herdr](https://herdr.dev) 设计的：它启动的每个开发者
 
 ## 配置
 
-默认由 Codex 开发、Claude Code 评审。要修改，把 `config.example.json` 复制到
+drover 使用本机已安装的编码 agent；`drover setup`（`install.sh` 会运行它）让你选择哪些参与，以及默认的开发者和
+评审者。要更多设置，把 `config.example.json` 复制到
 `~/.config/drover/config.json`（个人）或 `<repo>/.drover.json`（项目，优先级更高）：
 
 ```json
@@ -123,6 +125,35 @@ drover 是为 [Herdr](https://herdr.dev) 设计的：它启动的每个开发者
 
 agent 不能停下来等待授权：给每个 agent 配上能在自己 worktree 里放手工作的参数。选择模型和思考强度见
 [模型与思考强度](#模型与思考强度)。
+
+## Agent
+
+drover 不绑定任何一个 agent。它认识下面这些，并使用本机已安装的：
+
+| Agent | 启动方式 | 任务怎么给 | 模型 | 强度 | 向 hc 汇报状态 |
+|---|---|---|---|---|---|
+| Codex | `codex`（workspace-write 沙箱） | 最后一个参数 | `-m` | `-c model_reasoning_effort=` | 是 |
+| Claude Code | `claude --permission-mode auto` | 最后一个参数 | `--model` | `--effort` | 是 |
+| pi | `pi` | 最后一个参数 | `--model` | `--thinking` | 是 |
+| omp | `omp` | 最后一个参数 | `--model` | `--thinking` | 是 |
+| Gemini CLI | `gemini --yolo` | 最后一个参数 | `-m` | — | 否 |
+| opencode | `opencode --auto` | `--prompt` | `-m` | — | 否 |
+| Letta Code | `letta --new` | 就绪后输入 | `-m` | 在 letta 里设置 | 否 |
+
+`drover setup` 列出它们和版本，问你哪些参与；`--probe` 会不带任务把每个启动一次（不调用模型），看是否需要先登录。
+
+agent 向 hc 报告回合结束，就算做完；不汇报状态的 agent，写出结果文件并且 3 秒内不再改动，就算做完。不汇报状态
+的 agent 卡住时，靠屏幕上的对话框（信任、登录）来发现，或者屏幕 3 分钟没有变化又没有结果文件（它报告不了的错误，
+比如缺少 API key）。Gemini CLI、opencode 和 Letta Code 是对照它们的
+`--help` 核实的（版本记在 `drover/agents.json`）。
+
+其他编码 CLI 也能参与。写上以交互方式启动、且不会停下来要授权的命令；任务放在最后一个参数时省略 `task`，需要输入
+时写 `"send"`：
+
+```json
+"agents": { "mycli": { "argv": ["mycli", "--yes"], "vendor": "acme",
+                       "task": ["--prompt"], "model": ["--model", "{model}"] } }
+```
 
 ## 模型与思考强度
 
@@ -194,6 +225,7 @@ drover verdict <id>                     # 每位评审都通过了吗？证据�
 drover fix <id>                         # 把失败和问题原样交给负责的开发者
 drover commit <id> -m "..."             # 只提交检查并评审过的那份内容
 drover close <id>                       # 结束这些 agent；worktree 和分支保留
+drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # 选择参与的 agent
 drover models [--refresh | --research] [agent...]   # 见“模型与思考强度”
 drover run <id> [--timeout 480]                     # 自动推进循环，直到完成或需要决定
 

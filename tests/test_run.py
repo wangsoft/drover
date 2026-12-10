@@ -55,6 +55,15 @@ class RunTest(Base):
         self.assertIn("off by one", sends[0][2])
         self.assertEqual([x["name"] for x in self.runs()], ["t1-build", "t1-r1-general", "t1-r2-general"])
 
+    def test_the_last_round_is_still_reviewed(self):
+        (self.tmp / "config" / "drover" / "config.json").write_text(json.dumps({"max_rounds": 3}))
+        _, out = self.begin("--auto", "--budget", "rounds=2")
+        finding = {"kind": "bug", "file": "src/a.py", "what": "off by one", "repro": "python3 -c ..."}
+        r = self.run_cli("run", "t1", env=self.files(
+            out, ("-r1-general", "review-r1-general.json", json.dumps({"verdict": "FAIL", "findings": [finding]})),
+            ("-r2-general", "review-r2-general.json", PASS)))
+        self.assertEqual(r["needs"], "commit")
+
     def test_auto_council_that_stops_after_the_vote(self):
         out = Path(self.run_cli("start", "t1", "--goal", "how?", "--council", "--auto", "--council-plan", "stop")["out"])
         r = self.run_cli("run", "t1", code=4, env=self.files(

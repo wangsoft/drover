@@ -5,6 +5,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import string
 import subprocess
 import sys
@@ -16,33 +17,24 @@ PROMPTS = ROOT / "prompts"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")  # terminal names add up to 13 more; hc allows 32
 PART_RE = re.compile(r"^[a-z0-9]{1,8}$")
 SETTLED = {"done", "idle", "blocked", "error"}
+QUIET_LIMIT = float(os.environ.get("DROVER_QUIET_LIMIT", 180))
 BOOT_LIMIT = 90  # seconds an agent may sit at turn 0 (a trust or login dialog) before we say so
 
+# The agents drover knows (see agents.json). None is required: the config's agents are the
+# installed ones of these, plus your own; "use" keeps only those you chose in `drover setup`.
+CATALOG = {k: v for k, v in json.loads((Path(__file__).parent / "agents.json").read_text()).items()
+           if not k.startswith("_")}
 DEFAULTS = {
-    "agents": {
-        "claude": {"argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic"},
-        "codex": {"argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"],
-                  "vendor": "openai"},
-    },
-    "builder": "codex",
-    "reviewers": ["claude"],
+    "agents": {},
+    "use": None,
+    "builder": None,
+    "reviewers": None,
     "roles": ["security", "edge_cases", "simplicity", "ux"],
     "large_lines": 300,
     "max_rounds": 3,
     "verify": "",
     "allowed": [],
     "verify_timeout": 900,
-}
-
-
-# What drover knows of each CLI, by its command's name; an agent's own config fields win.
-# model/effort: how a spec `agent:model@effort` reaches its command line;
-# search: what to add for web research (empty: it searches on its own; absent: it can't).
-KNOWN_CLIS = {
-    "claude": {"model": ["--model", "{model}"], "effort": ["--effort", "{effort}"], "search": []},
-    "codex": {"model": ["-m", "{model}"], "effort": ["-c", "model_reasoning_effort={effort}"],
-              "search": ["--search"]},
-    "pi": {"model": ["--model", "{model}"], "effort": ["--thinking", "{effort}"]},
 }
 
 
@@ -96,8 +88,20 @@ def config_home() -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "drover"
 
 
+def installed(cmd: str) -> bool:
+    return shutil.which(cmd, path=os.environ.get("DROVER_PATH")) is not None  # DROVER_PATH: tests
+
+
+def catalog_entry(key: str, a: dict) -> dict:
+    """What drover knows of an agent's CLI, by its command's name (else by the agent's name)."""
+    cmd = Path((a.get("argv") or [key])[0]).name
+    entry = CATALOG.get(cmd) or CATALOG.get(key) or {}
+    return {k: v for k, v in entry.items() if k != "checked"}
+
+
 def load_config(repo: Path | None) -> dict:
     cfg = json.loads(json.dumps(DEFAULTS))
+    cfg["agents"] = {k: {} for k, e in CATALOG.items() if installed(e["argv"][0])}
     for path in (config_home() / "config.json", repo and repo / ".drover.json"):
         if path and path.exists():
             try:
@@ -109,10 +113,25 @@ def load_config(repo: Path | None) -> dict:
                 agents[key] = {**agents.get(key, {}), **a}
             cfg.update(extra)
             cfg["agents"] = agents
-    for key, a in cfg["agents"].items():
-        if not isinstance(a.get("argv"), list) or not a["argv"] or not a.get("vendor"):
-            raise Fail(f"agent {key!r} needs a non-empty argv list and a vendor")
-        cfg["agents"][key] = {**KNOWN_CLIS.get(Path(a["argv"][0]).name, {}), **a}
+    if cfg["use"] is not None:
+        missing = [k for k in cfg["use"] if k not in cfg["agents"]]
+        if missing:
+            raise Fail(f"\"use\" names {', '.join(missing)}, not installed or configured; run `drover setup`")
+        cfg["agents"] = {k: cfg["agents"][k] for k in cfg["use"]}
+    for key, a in list(cfg["agents"].items()):
+        a = {**catalog_entry(key, a), **a}
+        if not isinstance(a.get("argv"), list) or not a["argv"]:
+            raise Fail(f"agent {key!r} needs an argv list (the command that starts it)")
+        a["vendor"] = a.get("vendor") or key  # many families: the model's name decides, else its own
+        cfg["agents"][key] = a
+    if not cfg["agents"]:
+        raise Fail("no coding agent found: install one drover knows (" + ", ".join(CATALOG) +
+                   ") or add yours under \"agents\" in ~/.config/drover/config.json")
+    keys = list(cfg["agents"])
+    cfg["builder"] = cfg["builder"] or keys[0]
+    if cfg["reviewers"] is None:
+        bv = cfg["agents"].get(cfg["builder"], {}).get("vendor")
+        cfg["reviewers"] = [k for k in keys if cfg["agents"][k]["vendor"] != bv] or [k for k in keys if k != cfg["builder"]]
     return cfg
 
 
@@ -164,18 +183,57 @@ def term_info(t: str) -> dict:
             "status": status.get("state") if isinstance(status, dict) else status}
 
 
-def launch(st: dict, name: str, cwd: str, argv: list[str], prompt: str) -> str:
-    """Start an agent with its task as its last argument; wait() follows it from here."""
+def launch(st: dict, name: str, cwd: str, argv: list[str], prompt: str, task=None, result=None) -> str:
+    """Start an agent and give it its task; wait() follows it from here.
+
+    task: how the task reaches it: None, as its last argument; a list, after those arguments;
+    "send", typed in once its screen has settled. result: the file it writes when done, which
+    tells wait() it finished when the agent doesn't report its status to hc."""
     end_terminal(name)  # an earlier attempt at this same step still holds the name: replaced
     if st.get("auto"):
         st["auto"]["agents"] += 1  # counted against the budget
-    r = hc("run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", *argv, prompt)
-    st["pending"].append({"terminal": r["address"], "name": name, "turn": 0, "since": time.time()})
+    tail = [] if task == "send" else [*(task or []), prompt]
+    r = hc("run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", *argv, *tail)
+    if task == "send":
+        settle(r["address"])
+        hc("send", r["address"], prompt)
+    st["pending"].append({"terminal": r["address"], "name": name, "turn": 0, "since": time.time(),
+                          "result": str(result) if result else None})
     return r["address"]
 
 
+def screen(t: str) -> str:
+    try:
+        return hc("read", t, "--lines", "40").get("raw", "")
+    except Fail:
+        return ""
+
+
+def settle(t: str, limit: float = 60) -> None:
+    """Until the agent's screen has text and stops changing: it is ready to be typed to."""
+    end, last, same = time.time() + limit, None, 0
+    while time.time() < end:
+        now = screen(t).strip()
+        same = same + 1 if now and now == last else 0
+        if same >= 3:
+            return
+        last = now
+        time.sleep(1)
+
+
+DIALOG = re.compile(r"trust|log ?in|sign ?in|authenticat|登录|登入", re.I)
+
+
+def result_done(p: dict) -> bool:
+    """The agent wrote its result file and has left it alone for a few seconds."""
+    f = Path(p["result"]) if p.get("result") else None
+    return bool(f and f.exists() and time.time() - f.stat().st_mtime > 3)
+
+
 def settled(p: dict, info: dict) -> bool:
-    return info["state"] == "finished" or (info["turn"] > p["turn"] and info["status"] in SETTLED)
+    if info["state"] == "finished" or (info["turn"] > p["turn"] and info["status"] in SETTLED):
+        return True
+    return info["status"] is None and result_done(p)  # an agent that doesn't report to hc
 
 
 def wait_terminal(p: dict, began: float, deadline: float) -> dict:
@@ -184,6 +242,7 @@ def wait_terminal(p: dict, began: float, deadline: float) -> dict:
     `hc wait` alone can't be used: an agent started with its prompt as an argument reports idle at
     turn 0 before it reads it, and that counts as stopped."""
     stalled = False
+    last, quiet = None, time.time()
     while True:
         info = term_info(p["terminal"])
         if settled(p, info):
@@ -191,11 +250,23 @@ def wait_terminal(p: dict, began: float, deadline: float) -> dict:
         left = deadline - time.time()
         if left <= 0 or info["status"] in ("blocked", "error"):
             break  # blocked: a question or a dialog on its screen, even before its first turn
+        if info["status"] is None:
+            # It doesn't report: a working agent's screen moves (a spinner, a timer); one that hit
+            # an error (no API key, the service down) or froze shows the same screen.
+            now = screen(p["terminal"])
+            if now != last:
+                last, quiet = now, time.time()
+            elif time.time() - quiet > QUIET_LIMIT:
+                stalled = True
+                break
         if info["status"] in (None, "idle") and info["turn"] <= p["turn"]:
             # counted from this call too: after someone answered a dialog, it gets a fresh start
             if time.time() - max(p.get("since", 0), began) > BOOT_LIMIT:
-                stalled = True  # never took the task: a dialog on its screen, or the send was lost
-                break
+                # A reporting agent that never took its task: a dialog, or the send was lost. One
+                # that doesn't report may just be working: only a dialog on its screen says it's stuck.
+                if info["status"] is not None or info["turn"] > 0 or DIALOG.search(screen(p["terminal"])):
+                    stalled = True
+                    break
             time.sleep(min(2, left))  # hc wait would return at once on this idle
         else:
             hc("wait", p["terminal"], "--timeout", str(int(max(1, min(left, 120)))), "--json")

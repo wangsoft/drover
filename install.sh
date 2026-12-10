@@ -22,6 +22,11 @@ done
 command -v hc >/dev/null || echo "note: hc (herdr-core) is not on PATH"
 case ":$PATH:" in *":$bin:"*) ;; *) echo "note: add $bin to PATH" ;; esac
 
+# Which coding agents take part: drover finds the installed ones and you choose (drover setup).
+if [ -t 0 ] && [ -t 1 ]; then
+  "$here/bin/drover" setup --probe >/dev/null || echo "note: run drover setup to choose the agents"
+fi
+
 # What each agent can run, from its own CLI (fast, offline). Research needs an agent and the web: ask.
 if "$here/bin/drover" models --refresh >/dev/null 2>&1; then
   echo "models listed: drover models"

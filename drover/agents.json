@@ -1,0 +1,19 @@
+{
+ "_about": "Coding agents drover knows, by command name, in order of preference as the default builder. Each was checked against its CLI's --help (version in `checked`). argv starts it interactively without asking for permission; task: how the task reaches it (absent: as the last argument; a list: after these arguments; \"send\": typed in once it is ready); model/effort: templates; search: what to add for web research (absent: it can't); list: how `drover models --refresh` asks it; vendor: the maker of its models (null: it runs many families, so the model's name decides). Your config's agents win, field by field.",
+ "codex": {"argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"],
+           "vendor": "openai", "model": ["-m", "{model}"], "effort": ["-c", "model_reasoning_effort={effort}"],
+           "search": ["--search"], "list": "codex", "checked": "codex-cli 0.175.0"},
+ "claude": {"argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic",
+            "model": ["--model", "{model}"], "effort": ["--effort", "{effort}"], "search": [], "list": "claude",
+            "checked": "Claude Code 2.1.341"},
+ "pi": {"argv": ["pi"], "vendor": null, "model": ["--model", "{model}"], "effort": ["--thinking", "{effort}"],
+        "list": "pi", "checked": "pi 1.7.0"},
+ "omp": {"argv": ["omp"], "vendor": null, "model": ["--model", "{model}"], "effort": ["--thinking", "{effort}"],
+         "list": "omp", "checked": "omp 19.4.10"},
+ "gemini": {"argv": ["gemini", "--yolo", "--skip-trust"], "vendor": "google", "model": ["-m", "{model}"], "search": [],
+            "list": "gemini", "checked": "gemini 0.73.0"},
+ "opencode": {"argv": ["opencode", "--auto"], "vendor": null, "task": ["--prompt"], "model": ["-m", "{model}"],
+              "list": "opencode", "checked": "opencode 1.19.6"},
+ "letta": {"argv": ["letta", "--new"], "vendor": null, "task": "send", "model": ["-m", "{model}"],
+           "list": "letta", "checked": "Letta Code 0.34.69"}
+}

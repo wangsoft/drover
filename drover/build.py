@@ -145,7 +145,7 @@ def cmd_build(a) -> None:
         prompt = render("build.md", goal=st["goal"], worktree=part["worktree"], base=st["base"],
                         allowed=part_scope(st, name), verify=st["verify"] or "(none)", report=report,
                         note=note.strip())
-        t = launch(st, term_name(st, name), part["worktree"], r["argv"], prompt)
+        t = launch(st, term_name(st, name), part["worktree"], r["argv"], prompt, r["task"], report)
         part.update(agent=r["spec"], vendor=r["vendor"], terminal=t)
         started.append({"part": name, "agent": r["spec"], "terminal": t, "report": str(report)})
     if a.parts:  # a new attempt: its rounds count afresh, and the last check is no longer current
@@ -330,6 +330,6 @@ def cmd_fix(a) -> None:
         hc("send", p["terminal"], render("fix.md", round=st["round"], feedback="\n".join(lines), report=report,
                                           verify=st["verify"] or "(none)", allowed=part_scope(st, name)))
         st["pending"].append({"terminal": p["terminal"], "name": term_name(st, name), "turn": turn,
-                              "since": time.time()})
+                              "since": time.time(), "result": str(report)})
     save(st, d)
     out({"round": st["round"], "sent_to": sorted(targets), "next": f"drover wait {a.id}"})
