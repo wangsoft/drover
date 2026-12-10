@@ -1,0 +1,69 @@
+"""drover: the deterministic half of agent orchestration over herdr-core (`hc`).
+
+The coordinating agent decides (how hard a task is, what to do with findings). drover does the
+parts that must not depend on a model's word: worktrees, launching agents in hc terminals,
+waiting for them, scope and verify checks, scores, review-size tiers, catching reviewers that
+edit, blind judging, and committing only what was checked.
+
+Every command prints one JSON object. Exit codes: 0 ok, 1 check/verdict failed, 2 usage or
+setup error, 3 needs the user (rounds used up).
+"""
+from __future__ import annotations
+
+import argparse
+
+from . import build, council, review
+from .core import Fail, out
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="drover", description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def cmd(name, fn, help, *args):
+        s = sub.add_parser(name, help=help)
+        s.add_argument("id")
+        s.set_defaults(fn=fn)
+        return s
+
+    s = cmd("start", build.cmd_start, "new task: worktree + branch drover/<id> from HEAD")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--goal")
+    g.add_argument("--goal-file", help="the goal is this file's text (an approved plan)")
+    s.add_argument("--verify", help="acceptance command (default: config)")
+    s.add_argument("--allow", nargs="+", help="globs the change may touch (default: config, else anywhere)")
+    s.add_argument("--lane", action="append", nargs="+", metavar="NAME GLOB",
+                   help="a lane: its name and the globs only it may change (repeat per lane)")
+    s.add_argument("--tries", type=int, help="best of N: this many independent tries (2-5)")
+    s.add_argument("--score", help="best of N: command whose last line is a number, higher is better")
+    s.add_argument("--council", action="store_true", help="propose and judge only; nothing is built")
+    s = cmd("build", build.cmd_build, "start the builders in hc terminals")
+    s.add_argument("--agents", nargs="+", help="builder agents, rotated across lanes or tries")
+    s = cmd("wait", build.cmd_wait, "until the last step's agents finished their turn")
+    s.add_argument("--timeout", type=int, default=900)
+    cmd("check", build.cmd_check, "stage, scope, verify, score, integrate, size the review")
+    s = cmd("review", review.cmd_review, "start fresh read-only reviewers for this round")
+    s.add_argument("--agent")
+    s.add_argument("--roles", nargs="+")
+    s = cmd("guard", review.cmd_guard, "did anything edit the worktree since the check?")
+    s.add_argument("--restore", action="store_true")
+    cmd("verdict", review.cmd_verdict, "read this round's review results")
+    cmd("fix", build.cmd_fix, "send the failures to the builders that own them; next round")
+    s = cmd("commit", review.cmd_commit, "commit exactly the checked, reviewed tree")
+    s.add_argument("-m", "--message", required=True)
+    s.add_argument("--no-review", action="store_true")
+    cmd("close", review.cmd_close, "end the task's agent terminals")
+    cmd("status", review.cmd_status, "the task's state")
+    s = cmd("propose", council.cmd_propose, "council: each agent writes a proposal")
+    s.add_argument("--agents", nargs="+", help="default: one agent per vendor in the config")
+    cmd("judge", council.cmd_judge, "council: each agent scores the others' proposals, authors hidden")
+    cmd("tally", council.cmd_tally, "council: the ranking, authors revealed")
+    return p
+
+
+def main() -> None:
+    a = parser().parse_args()
+    try:
+        a.fn(a)
+    except Fail as e:
+        out({"error": str(e)}, 2)

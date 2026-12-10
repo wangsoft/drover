@@ -1,0 +1,227 @@
+"""Plumbing shared by every command: config, task state, git, hc, prompts."""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import string
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROMPTS = ROOT / "prompts"
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,15}$")  # terminal names add up to 13 more; hc allows 32
+PART_RE = re.compile(r"^[a-z0-9]{1,8}$")
+SETTLED = {"done", "idle", "blocked", "error"}
+BOOT_LIMIT = 90  # seconds an agent may sit at turn 0 (a trust or login dialog) before we say so
+
+DEFAULTS = {
+    "agents": {
+        "claude": {"argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic"},
+        "codex": {"argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"],
+                  "vendor": "openai"},
+    },
+    "builder": "codex",
+    "reviewers": ["claude"],
+    "roles": ["security", "edge_cases", "simplicity", "ux"],
+    "large_lines": 300,
+    "max_rounds": 3,
+    "verify": "",
+    "allowed": [],
+    "verify_timeout": 900,
+}
+
+
+class Fail(Exception):
+    """A usage or setup error: printed as {"error": ...}, exit 2."""
+
+
+def out(obj: dict, code: int = 0) -> None:
+    print(json.dumps(obj, ensure_ascii=False, indent=1))
+    sys.exit(code)
+
+
+def git(cwd, *args: str, check: bool = True, input: str | None = None) -> str:
+    # quotepath off: paths come back as written (src/café.py), not quoted and escaped
+    r = subprocess.run(["git", "-c", "core.quotepath=false", "-C", str(cwd), *args],
+                       capture_output=True, text=True, input=input)
+    if check and r.returncode != 0:
+        raise Fail(f"git {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
+    return r.stdout
+
+
+def hc(*args: str) -> dict:
+    exe = os.environ.get("DROVER_HC", "hc")
+    r = subprocess.run([exe, *args], capture_output=True, text=True)
+    text = r.stdout.strip()
+    try:
+        data = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        data = {"raw": text}
+    if r.returncode != 0 or "error" in data:
+        raise Fail(f"hc {args[0]}: {data.get('error') or r.stderr.strip() or text}")
+    return data
+
+
+def end_terminal(t: str) -> None:
+    """Kill and remove a terminal; one that is already gone is fine."""
+    for verb in ("kill", "rm"):
+        try:
+            hc(verb, t)
+        except Fail:
+            pass
+
+
+def main_repo() -> Path:
+    """The main checkout's top folder, from inside it or any of its worktrees."""
+    common = git(Path.cwd(), "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return Path(common).parent
+
+
+def load_config(repo: Path) -> dict:
+    cfg = json.loads(json.dumps(DEFAULTS))
+    home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    for path in (home / "drover" / "config.json", repo / ".drover.json"):
+        if path.exists():
+            try:
+                extra = json.loads(path.read_text())
+            except json.JSONDecodeError as e:
+                raise Fail(f"{path}: {e}")
+            agents = {**cfg["agents"], **extra.pop("agents", {})}
+            cfg.update(extra)
+            cfg["agents"] = agents
+    for key, a in cfg["agents"].items():
+        if not isinstance(a.get("argv"), list) or not a["argv"] or not a.get("vendor"):
+            raise Fail(f"agent {key!r} needs a non-empty argv list and a vendor")
+    return cfg
+
+
+def worktree_of(repo: Path, tid: str, part: str | None = None) -> Path:
+    return repo.parent / f"{repo.name}.drover" / (f"{tid}--{part}" if part else tid)
+
+
+def out_dir(worktree) -> Path:
+    # Inside the worktree, ignored by git (its own .gitignore says `*`): agents write their reports
+    # there without folder grants or trust dialogs (Codex's sandbox, Claude's --add-dir), and it
+    # never shows up in the change or the guard.
+    return Path(worktree) / ".drover"
+
+
+def new_worktree(repo: Path, path: Path, branch: str, base: str) -> None:
+    git(repo, "worktree", "add", "-q", "-b", branch, str(path), base)
+    out_dir(path).mkdir()
+    (out_dir(path) / ".gitignore").write_text("*\n")
+
+
+def check_id(tid: str) -> None:
+    if not ID_RE.match(tid):
+        raise Fail(f"bad id {tid!r}: lowercase letters, digits and -, at most 16")
+
+
+def load(tid: str) -> tuple[dict, Path]:
+    check_id(tid)
+    d = out_dir(worktree_of(main_repo(), tid))
+    f = d / "state.json"
+    if not f.exists():
+        raise Fail(f"no task {tid!r} here; start it with: drover start {tid} --goal ...")
+    return json.loads(f.read_text()), d
+
+
+def save(st: dict, d: Path) -> None:
+    tmp = d / "state.json.tmp"
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1))
+    tmp.replace(d / "state.json")
+
+
+def render(name: str, **values) -> str:
+    return string.Template((PROMPTS / name).read_text()).substitute(**values)
+
+
+def agent_argv(cfg: dict, key: str) -> list[str]:
+    if key not in cfg["agents"]:
+        raise Fail(f"unknown agent {key!r}; known: {', '.join(cfg['agents'])}")
+    return list(cfg["agents"][key]["argv"])
+
+
+def term_info(t: str) -> dict:
+    info = hc("get", t, "--json")
+    status = info.get("status")
+    return {"state": info.get("state"), "turn": info.get("turn", 0),
+            "status": status.get("state") if isinstance(status, dict) else status}
+
+
+def launch(st: dict, name: str, cwd: str, argv: list[str], prompt: str) -> str:
+    """Start an agent with its task as its last argument; wait() follows it from here."""
+    end_terminal(name)  # an earlier attempt at this same step still holds the name: replaced
+    r = hc("run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", *argv, prompt)
+    st["pending"].append({"terminal": r["address"], "name": name, "turn": 0, "since": time.time()})
+    return r["address"]
+
+
+def stage(w: str, byproducts: list[str]) -> str:
+    """Stage everything except the verify command's leftovers; return the tree."""
+    git(w, "add", "-A")
+    if byproducts:
+        git(w, "reset", "-q", "--", *byproducts, check=False)
+    return git(w, "write-tree").strip()
+
+
+def changed_files(w: str, base: str) -> list[str]:
+    # --no-renames: a move lists both paths, so moving a file out of scope can't hide its removal
+    return [f for f in git(w, "diff", "--cached", "--name-only", "--no-renames", base).splitlines() if f]
+
+
+def changed_lines(w: str, base: str) -> int:
+    n = 0
+    for line in git(w, "diff", "--cached", "--numstat", "--no-renames", base).splitlines():
+        a, b, _ = line.split("\t", 2)
+        n += (int(a) if a.isdigit() else 0) + (int(b) if b.isdigit() else 0)
+    return n
+
+
+def matches(path: str, globs: list[str]) -> bool:
+    return any(fnmatch.fnmatch(path, g) for g in globs)
+
+
+def run_shell(cmd: str, cwd: str, timeout: int) -> tuple[int, str]:
+    try:
+        r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout + r.stderr
+    except subprocess.TimeoutExpired as e:
+        partial = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return 124, f"timed out after {timeout}s\n{partial}"
+
+
+def run_verify(cmd: str, w: str, byproducts: list[str], timeout: int) -> dict:
+    """Run the acceptance command in w, after staging. New files it leaves join byproducts (not
+    committed); tracked files it changes are reported in `changed`: nobody checked those edits."""
+    code, output = run_shell(cmd, w, timeout)
+    (out_dir(w) / "verify.log").write_text(output)
+    new = [f for f in git(w, "ls-files", "--others", "--exclude-standard").splitlines() if f]
+    byproducts[:] = sorted(set(byproducts) | set(new))
+    changed = [f for f in git(w, "diff", "--name-only", "--no-renames").splitlines() if f]
+    return {"cmd": cmd, "code": code, "tail": output[-3000:], "log": str(out_dir(w) / "verify.log"),
+            "changed": changed}
+
+
+def verify_reasons(v: dict | None) -> list[str]:
+    if not v:
+        return []
+    reasons = [f"verify command failed (exit {v['code']})"] if v["code"] != 0 else []
+    if v["changed"]:
+        reasons.append("the verify command changed files, which then went unchecked; make it leave them "
+                       "alone: " + ", ".join(v["changed"]))
+    return reasons
+
+
+def apply_diff(w: str, base: str, tree: str) -> None:
+    """Apply base..tree to w's index and files, as bytes: text files need not be UTF-8."""
+    diff = subprocess.run(["git", "-C", w, "diff", "--binary", "--no-renames", base, tree],
+                          capture_output=True, check=True).stdout
+    if diff:
+        r = subprocess.run(["git", "-C", w, "apply", "--index"], input=diff, capture_output=True)
+        if r.returncode != 0:
+            raise Fail(f"git apply: {r.stderr.decode(errors='replace').strip()}")

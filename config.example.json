@@ -1,0 +1,14 @@
+{
+  "agents": {
+    "pi": { "argv": ["pi"], "vendor": "moonshot" },
+    "claude": { "argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic" },
+    "codex": { "argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"], "vendor": "openai" }
+  },
+  "builder": "pi",
+  "reviewers": ["codex", "claude"],
+  "roles": ["security", "edge_cases", "simplicity", "ux"],
+  "large_lines": 300,
+  "max_rounds": 3,
+  "verify": "",
+  "allowed": []
+}

@@ -1,0 +1,194 @@
+# drover
+
+**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+
+> A drover moves a herd over a long road. drover moves your coding agents through a change.
+
+Your coding agent stops doing everything itself. It judges how hard a task is. It then has
+**another agent build the change** in its own git worktree, checks the result itself, and has
+**fresh agents from a different model family review it**. Bigger changes get more reviewers, each
+with one job. Findings go back to the builder until every check and review passes. Only then is
+the change committed to a branch, for you to merge.
+
+drover runs on [herdr-core](https://herdr.dev) (`hc`), so every agent is a live terminal. In the
+Herdr app they appear under the coordinating agent: you can watch any of them, steer it, or take it
+over.
+
+## Why
+
+Many developers run teams of agents by feel. drover follows the research summarised in
+*5 agent orchestration patterns backed by research* (YK Sugi, Google Cloud):
+
+- **Separate the builder and the verifier.** Models judge their own work poorly and favour their
+  own output, so a fresh agent from another model family reviews.
+- **Split work into lanes only when it splits cleanly.** Agents editing overlapping code do worse
+  than one agent.
+- **Best of N** when an automatic check can pick the winner.
+- **A council of models** for open questions with no automatic check.
+- **A team of reviewers**, each with a different job, for large changes.
+
+drover picks the pattern per task, and enforces the parts that should not depend on a model's word.
+
+## How it works
+
+```
+you ── /drover <goal> ──▶ coordinator (Claude Code, in a Herdr pane)
+                            │ 1. triage: simple · medium · lanes · best of N · council
+                            ▼
+                 builder agent(s) in their own git worktrees      (pi, Codex, Claude, …)
+                            │ 2. drover check: scope, acceptance command, score, change size
+                            ▼
+                 fresh reviewers of another model family           (1, or 4 roles if large)
+                            │ 3. drover guard + verdict: read-only? evidence for every finding?
+                            ├── findings ──▶ back to the builder that owns them, next round
+                            ▼
+                 4. commit to branch drover/<id>  ─▶  you merge
+```
+
+| Path | When | What runs |
+|---|---|---|
+| simple | small, obvious; tests give feedback | one builder (or the coordinator), check, commit |
+| medium | a normal change | one builder, check, review, fix until everything passes |
+| lanes | the work splits into parts with no shared files | one builder per lane, each in its own worktree; combined, then as medium |
+| best of N | hard, with an automatic score | 2–5 tries (mix model families); the best passing score is kept, then as medium |
+| council | hard and open-ended | each family proposes and judges the others blind; you approve a merged plan, built as medium |
+
+## Requirements
+
+- [herdr-core](https://herdr.dev) (`hc`) on PATH. The coordinating agent runs inside an hc
+  terminal, for example a Herdr pane.
+- Python 3.9+ and git. No other dependencies.
+- At least two coding agents from different vendors, for example Claude Code, Codex or pi.
+
+## Install
+
+```sh
+git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
+```
+
+This links the `drover` command into `~/.local/bin` and the `/drover` skill into
+`~/.claude/skills`. Re-run it after moving the folder.
+
+## Quick start
+
+In a git repository with a clean commit, open Claude Code in a Herdr pane and type:
+
+```
+/drover add export_csv(rows, path) to src/report.py, with tests
+```
+
+The coordinator says which path it chose and why. It then starts the builder and reviewers as
+terminals you can see under it, and reports back with the branch, the commit, each round's
+checks and verdicts, and which agents built and reviewed.
+
+## Configure
+
+By default Codex builds and Claude Code reviews. To change that, copy `config.example.json` to
+`~/.config/drover/config.json` (yours) or `<repo>/.drover.json` (per project; it wins):
+
+```json
+{
+  "agents": {
+    "pi":     { "argv": ["pi"], "vendor": "moonshot" },
+    "claude": { "argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic" },
+    "codex":  { "argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"], "vendor": "openai" }
+  },
+  "builder": "pi",
+  "reviewers": ["codex", "claude"],
+  "verify": "pytest -q"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `agents` | `name → {argv, vendor}`. `argv` starts the agent interactively; the task is appended as its last argument. `vendor` is the model's maker. |
+| `builder` | the agent that writes the change |
+| `reviewers` | agents that review, rotated across roles. Any agent from a builder's vendor is skipped. |
+| `roles` | review roles for large changes (`prompts/roles/<role>.md`); default security, edge cases, simplicity, UX |
+| `large_lines` | changed lines from which one reviewer per role is used (default 300) |
+| `max_rounds` | build/fix rounds before the user is asked (default 3) |
+| `verify`, `allowed` | the project's acceptance command, and the globs a change may touch |
+
+Agents must not stop to ask permission: give each one flags that let it work in its worktree. To
+choose a model, put it in `argv`, for example `["pi", "--model", "..."]`.
+
+## Commands
+
+The skill drives these. You can also run them yourself. Every command prints JSON; exit codes are
+0 ok, 1 failed check or verdict, 2 usage error, 3 rounds used up (ask the user).
+
+```sh
+drover start <id> --goal "..." [--verify "pytest -q"] [--allow "src/*" "tests/*"]
+drover build <id> [--agents pi codex]   # builders, in their own hc terminals
+drover wait <id>                        # until every agent of the step finished its turn
+drover check <id>                       # scope, verify, score, combine parts, size the review
+drover review <id>                      # fresh reviewers of another family; one per role if large
+drover guard <id> [--restore]           # did anything edit the worktree since the check?
+drover verdict <id>                     # did every reviewer pass, with evidence?
+drover fix <id>                         # failures and findings, verbatim, to the builder that owns them
+drover commit <id> -m "..."             # exactly the checked, reviewed tree
+drover close <id>                       # end the agents; worktrees and branches stay
+
+drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # lanes
+drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N
+drover start <id> --goal "<question>" --council                        # council:
+drover propose <id>; drover judge <id>; drover tally <id>              #   propose, judge blind, rank
+```
+
+## What drover enforces
+
+The coordinator decides; `drover` checks. None of these rests on a model's word:
+
+- **Isolation.** Builders work in `<repo>.drover/<id>` on the branch `drover/<id>`. Your checkout
+  is never touched, and nothing is pushed or merged.
+- **Scope.** Files outside `allowed` fail the check. A move counts as a removal plus an addition, so
+  moving a file out of scope is caught.
+- **Verify.** drover runs the acceptance command itself. Files it creates stay out of the commit. If
+  it edits tracked files (a formatter, a snapshot update), the check fails, because those edits
+  would go unchecked.
+- **Another family reviews.** A reviewer from any kept builder's vendor is refused.
+- **Reviewers are read-only.** `guard` compares the worktree with the checked tree. An edit voids
+  the review and can be undone with `--restore`.
+- **Evidence.** A finding without a `repro` or a `cite` makes the review invalid: it is run again,
+  and its findings are not sent to the builder.
+- **Reviews belong to one tree.** Each check voids the reviews of the tree before it. A commit needs
+  passing reviews of exactly the tree that was checked.
+- **Lanes** stay in their own globs. A lane touching another lane's file fails, and fixes go only to
+  the lane that owns what failed.
+- **Best of N.** drover verifies and scores every try itself. The highest passing score wins, the
+  other builders are ended, and the winner stays the winner.
+- **Council.** Proposals are relabelled A, B, C… before judging, and no judge sees a proposal from
+  its own family.
+- **The commit** contains exactly the checked, reviewed tree, plus a trailer naming the builders,
+  the reviewers, the rounds and the acceptance command.
+
+Agents report through files in `<worktree>/.drover/`. That folder ignores itself in git, so it never
+shows up in the change, and it works inside sandboxes (such as Codex's) where `hc` cannot be
+reached.
+
+## Limits
+
+- On first use in a repo, Claude Code and Codex ask whether to trust it. `drover wait` reports the
+  agent as `needs_look`; answer once (`hc read <t>`, then `hc keys <t> ...`) and it remembers.
+- `check` runs the acceptance command in the foreground. For a slow suite, run
+  `hc run -- drover check <id>` so the coordinator stays reachable.
+- pi has no sandbox: its reviews rely on `guard`, not on being unable to write.
+- Lanes and tries each get their own worktree (`<repo>.drover/<id>--<part>`) and branch; `close`
+  lists them. A worktree with untracked leftovers (`__pycache__`) needs
+  `git worktree remove --force` once you have merged the task's branch.
+- In a council, nothing checks that a proposal doesn't name its author (the prompt forbids it).
+- Best of N picks by the score alone. A score that doesn't measure what you want picks the wrong
+  try. In one real run, the shortest try had renamed a public parameter, and review sent it back.
+
+## Develop
+
+```sh
+python3 -m unittest discover tests   # a throwaway repo and a fake hc; no agents needed
+```
+
+Prompts are plain Markdown in `prompts/`; review roles are in `prompts/roles/`. To add a role, add a
+file there and list it in `roles`.
+
+## License
+
+[MIT](LICENSE)

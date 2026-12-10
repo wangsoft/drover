@@ -1,0 +1,175 @@
+# drover
+
+[English](README.md) | **简体中文** | [日本語](README.ja.md) | [한국어](README.ko.md)
+
+> drover 是赶着畜群走远路的人。drover 赶着你的编码 agent 走完一次改动。
+
+你的编码 agent 不再事事亲力亲为。它先判断任务有多难，然后让**另一个 agent 在独立的 git worktree
+里完成改动**，自己亲自检查结果，再找**来自另一家模型的全新 agent 来评审**。改动越大，评审的人越多，
+每人只负责一个方面。发现的问题交回给开发者修改，直到所有检查和评审都通过，才把改动提交到一个分支上，
+由你来合并。
+
+drover 运行在 [herdr-core](https://herdr.dev)（`hc`）之上，每个 agent 都是一个活的终端。在 Herdr
+应用里，它们显示在负责调度的 agent 下面：你可以随时查看、引导，或者直接接手。
+
+## 为什么
+
+很多开发者凭感觉组织 agent 团队。drover 依据的是《5 agent orchestration patterns backed by
+research》（YK Sugi，Google Cloud）总结的研究结论：
+
+- **开发和验证分开。**模型不擅长评判自己的工作，还偏爱自己的输出，所以由另一家模型的新 agent 来评审。
+- **只有能干净拆开时才分车道并行。**多个 agent 改同一处代码，效果不如一个 agent。
+- **有自动检查能选出赢家时，用 Best of N。**
+- **没有自动检查的开放问题，用模型委员会（council）。**
+- **大改动用评审团队**，每位评审只负责一件事。
+
+drover 按任务选择模式，并强制执行那些不应该依赖模型一面之词的环节。
+
+## 工作方式
+
+```
+你 ── /drover <目标> ──▶ 调度者（Claude Code，在 Herdr 窗格里）
+                            │ 1. 分级：simple · medium · lanes · best of N · council
+                            ▼
+                 开发 agent，各自在独立的 git worktree 里       （pi、Codex、Claude……）
+                            │ 2. drover check：范围、验收命令、分数、改动大小
+                            ▼
+                 另一家模型的全新评审者                         （1 位；大改动按 4 个角色）
+                            │ 3. drover guard + verdict：是否只读？每条问题都有证据吗？
+                            ├── 问题 ──▶ 交回负责那部分的开发者，进入下一轮
+                            ▼
+                 4. 提交到分支 drover/<id>  ─▶  由你合并
+```
+
+| 路径 | 适用场景 | 实际运行 |
+|---|---|---|
+| simple | 小而明确，测试能直接反馈 | 一个开发者（或调度者自己），检查，提交 |
+| medium | 普通改动 | 一个开发者，检查，评审，修复直到全部通过 |
+| lanes | 工作能拆成互不共享文件的几部分 | 每条车道一个开发者，各用独立 worktree；合并后按 medium 继续 |
+| best of N | 难，但有自动打分 | 2–5 份尝试（可混用不同模型）；保留通过且得分最高的那份，再按 medium 继续 |
+| council | 难且没有标准答案 | 每家模型提出方案，匿名互评；你批准合并后的方案，再按 medium 实现 |
+
+## 环境要求
+
+- PATH 里有 [herdr-core](https://herdr.dev)（`hc`）。调度 agent 运行在 hc 终端里，比如 Herdr 的窗格。
+- Python 3.9+ 和 git，没有其他依赖。
+- 至少两个来自不同厂商的编码 agent，比如 Claude Code、Codex 或 pi。
+
+## 安装
+
+```sh
+git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
+```
+
+它把 `drover` 命令链接到 `~/.local/bin`，把 `/drover` 技能链接到 `~/.claude/skills`。挪动目录后重新运行一次即可。
+
+## 快速开始
+
+在一个已经提交干净的 git 仓库里，在 Herdr 窗格中打开 Claude Code，输入：
+
+```
+/drover add export_csv(rows, path) to src/report.py, with tests
+```
+
+调度者会说明它选了哪条路径以及原因，然后启动开发者和评审者。它们作为终端显示在调度者下面，你都能看到。
+结束时它会汇报：分支、提交、每一轮的检查和评审结论，以及哪些 agent 负责开发和评审。
+
+## 配置
+
+默认由 Codex 开发、Claude Code 评审。要修改，把 `config.example.json` 复制到
+`~/.config/drover/config.json`（个人）或 `<repo>/.drover.json`（项目，优先级更高）：
+
+```json
+{
+  "agents": {
+    "pi":     { "argv": ["pi"], "vendor": "moonshot" },
+    "claude": { "argv": ["claude", "--permission-mode", "auto"], "vendor": "anthropic" },
+    "codex":  { "argv": ["codex", "--no-daemon", "--sandbox", "workspace-write", "--ask-for-approval", "never"], "vendor": "openai" }
+  },
+  "builder": "pi",
+  "reviewers": ["codex", "claude"],
+  "verify": "pytest -q"
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `agents` | `名字 → {argv, vendor}`。`argv` 以交互方式启动 agent，任务作为最后一个参数传入；`vendor` 是模型的厂商。 |
+| `builder` | 负责写改动的 agent |
+| `reviewers` | 负责评审的 agent，在各角色间轮换。与任一开发者同厂商的会被跳过。 |
+| `roles` | 大改动时的评审角色（`prompts/roles/<role>.md`）；默认是安全、边界情况、简洁、用户体验 |
+| `large_lines` | 改动行数达到多少时改为按角色各派一位评审（默认 300） |
+| `max_rounds` | 开发/修复最多几轮，之后询问用户（默认 3） |
+| `verify`、`allowed` | 项目的验收命令，以及改动允许触及的路径（glob） |
+
+agent 不能停下来等待授权：给每个 agent 配上能在自己 worktree 里放手工作的参数。要指定模型，写进
+`argv`，比如 `["pi", "--model", "..."]`。
+
+## 命令
+
+这些命令由技能驱动，你也可以自己运行。每个命令都输出 JSON；退出码：0 成功，1 检查或评审未通过，
+2 用法错误，3 轮数用完（需要询问用户）。
+
+```sh
+drover start <id> --goal "..." [--verify "pytest -q"] [--allow "src/*" "tests/*"]
+drover build <id> [--agents pi codex]   # 开发者，各在自己的 hc 终端里
+drover wait <id>                        # 等这一步的每个 agent 都完成自己的回合
+drover check <id>                       # 范围、验收、打分、合并各部分、决定评审规模
+drover review <id>                      # 另一家模型的全新评审者；大改动按角色各一位
+drover guard <id> [--restore]           # 检查之后有没有人改过 worktree？
+drover verdict <id>                     # 每位评审都通过了吗？证据齐全吗？
+drover fix <id>                         # 把失败和问题原样交给负责的开发者
+drover commit <id> -m "..."             # 只提交检查并评审过的那份内容
+drover close <id>                       # 结束这些 agent；worktree 和分支保留
+
+drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # 车道
+drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N
+drover start <id> --goal "<问题>" --council                             # 委员会：
+drover propose <id>; drover judge <id>; drover tally <id>              #   提方案、匿名评分、排名
+```
+
+## drover 强制保证的事
+
+调度者做决定，`drover` 做检查。以下各项都不依赖模型的一面之词：
+
+- **隔离。**开发者在 `<repo>.drover/<id>`、分支 `drover/<id>` 上工作。你自己的检出永远不会被改动，
+  也不会推送或合并任何东西。
+- **范围。**超出 `allowed` 的文件会让检查失败。移动文件算作“删除 + 新增”，所以把文件移出范围也会被发现。
+- **验收。**验收命令由 drover 亲自运行。它生成的文件不会进入提交；如果它改动了已跟踪的文件（格式化工具、
+  快照更新），检查失败，因为这些改动没有人检查过。
+- **换一家模型评审。**与任一被采用的开发者同厂商的评审者会被拒绝。
+- **评审者只读。**`guard` 把 worktree 和检查时的内容做比对。评审者一旦改动，这次评审作废，可用
+  `--restore` 撤销。
+- **证据。**没有 `repro`（复现）或 `cite`（引用）的问题会让这次评审无效：它会重新评审，问题也不会转给开发者。
+- **评审只对应一份内容。**每次检查都会让之前那份内容的评审作废。提交需要对“检查过的那份内容”的通过评审。
+- **车道**只能改自己的路径。改了别的车道的文件会失败，修复只交给负责出问题部分的车道。
+- **Best of N。**每份尝试都由 drover 亲自验收和打分。通过且分最高者胜出，其余开发者被结束，胜者从此不变。
+- **委员会。**评审前方案被重新标为 A、B、C……，任何评委都看不到自家模型的方案。
+- **提交**只包含检查并评审过的内容，并附一行说明：开发者、评审者、轮数和验收命令。
+
+agent 通过 `<worktree>/.drover/` 里的文件汇报。这个目录在 git 里忽略它自己，所以永远不会出现在改动里；
+在连不上 `hc` 的沙箱里（比如 Codex 的）也能用。
+
+## 局限
+
+- 第一次在某个仓库里使用时，Claude Code 和 Codex 会问是否信任它。`drover wait` 会把这个 agent 报告为
+  `needs_look`；回答一次（`hc read <t>`，然后 `hc keys <t> ...`），之后它会记住。
+- `check` 在前台运行验收命令。测试很慢时，用 `hc run -- drover check <id>`，让调度者保持可联系。
+- pi 没有沙箱：它做评审时靠 `guard` 保证只读，而不是它写不了。
+- 车道和尝试各有自己的 worktree（`<repo>.drover/<id>--<part>`）和分支，`close` 会列出它们。带有未跟踪残留
+  （`__pycache__`）的 worktree，在你合并分支后需要 `git worktree remove --force`。
+- 委员会里，没有机制检查方案是否写了作者名字（只有提示词禁止）。
+- Best of N 只按分数挑选。分数若不能衡量你真正想要的，就会挑错。一次真实运行里，最短的那份改了一个公开参数名，
+  被评审打了回去。
+
+## 开发
+
+```sh
+python3 -m unittest discover tests   # 用临时仓库和假的 hc，不需要真 agent
+```
+
+提示词是 `prompts/` 里的普通 Markdown；评审角色在 `prompts/roles/`。要加一个角色，在那里加个文件，并写进 `roles`。
+
+## 许可证
+
+[MIT](LICENSE)
