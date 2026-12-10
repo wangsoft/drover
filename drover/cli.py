@@ -6,14 +6,14 @@ waiting for them, scope and verify checks, scores, review-size tiers, catching r
 edit, blind judging, and committing only what was checked.
 
 Every command prints one JSON object. Exit codes: 0 ok, 1 check/verdict failed, 2 usage or
-setup error, 3 needs the user (rounds used up).
+setup error, 3 needs the user (rounds used up), 4 stopped (auto: budget or escalation used up).
 """
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from . import build, council, models, review
+from . import build, council, models, review, run
 from .core import Fail, git, load_config, out
 
 
@@ -38,8 +38,16 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--tries", type=int, help="best of N: this many independent tries (2-5)")
     s.add_argument("--score", help="best of N: command whose last line is a number, higher is better")
     s.add_argument("--council", action="store_true", help="propose and judge only; nothing is built")
+    s.add_argument("--builders", nargs="+", metavar="SPEC", help="the first builders (default: config builder)")
+    s.add_argument("--auto", action="store_true", help="drover run goes on without asking, within the budget")
+    s.add_argument("--budget", nargs="+", metavar="K=N", help="auto: rounds=6 agents=12 minutes=90")
+    s.add_argument("--escalate", nargs="+", metavar="SPEC",
+                   help="auto: builders to switch to, in order, when the current ones can't finish")
+    s.add_argument("--council-plan", choices=["top", "merge", "stop"],
+                   help="auto council: build the top proposal, a merged plan, or stop after the vote")
     s = cmd("build", build.cmd_build, "start the builders in hc terminals")
     s.add_argument("--agents", nargs="+", help="builders as agent[:model][@effort], rotated across lanes or tries")
+    s.add_argument("--parts", nargs="+", help="only these parts: their builders are replaced, edits kept")
     s = cmd("wait", build.cmd_wait, "until the last step's agents finished their turn")
     s.add_argument("--timeout", type=int, default=900)
     cmd("check", build.cmd_check, "stage, scope, verify, score, integrate, size the review")
@@ -55,6 +63,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--no-review", action="store_true")
     cmd("close", review.cmd_close, "end the task's agent terminals")
     cmd("status", review.cmd_status, "the task's state")
+    s = cmd("run", run.cmd_run, "go on by itself until done or something needs a judgement (auto: within budget)")
+    s.add_argument("--timeout", type=int, default=480,
+                   help="longest wait in this call; then it returns needs: running (run it again to go on)")
     s = cmd("propose", council.cmd_propose, "council: each agent writes a proposal")
     s.add_argument("--agents", nargs="+", help="default: one agent per vendor in the config")
     cmd("judge", council.cmd_judge, "council: each agent scores the others' proposals, authors hidden")

@@ -38,6 +38,7 @@ def cmd_start(a) -> None:
         if len(lane) < 2 or not PART_RE.match(lane[0]) or lane[0] in lanes:
             raise Fail(f"bad lane {lane}: --lane NAME GLOB [GLOB...], NAME 1-8 of a-z 0-9, unique")
         lanes[lane[0]] = lane[1:]
+    auto = start_auto(a, cfg, mode, a.verify if a.verify is not None else cfg["verify"])
     if (worktree_of(repo, a.id)).exists():
         raise Fail(f"task {a.id!r} exists ({worktree_of(repo, a.id)}); pick another id")
 
@@ -59,7 +60,7 @@ def cmd_start(a) -> None:
         "base": base, "verify": a.verify if a.verify is not None else cfg["verify"],
         "allowed": a.allow if a.allow else cfg["allowed"], "score": a.score, "round": 1, "parts": parts,
         "selected": None, "checked_tree": None, "trees": {}, "check_ok": None, "byproducts": [], "reviews": {},
-        "pending": [], "council": {},
+        "pending": [], "council": {}, "auto": auto, "rung": 0, "rung_round": 1, "builders": a.builders,
     }
     if mode == "council":  # nothing is built: proposers and judges must leave the base as it is
         st["checked_tree"] = git(w, "rev-parse", f"{base}^{{tree}}").strip()
@@ -67,6 +68,31 @@ def cmd_start(a) -> None:
     out({"id": a.id, "mode": mode, "worktree": str(w), "branch": st["branch"], "base": base,
          "out": str(out_dir(w)), "parts": {n: p["worktree"] for n, p in parts.items()},
          "note": "uncommitted changes in your checkout are NOT in the worktree" if dirty else None})
+
+
+BUDGET = {"rounds": 6, "agents": 12, "minutes": 90}
+
+
+def start_auto(a, cfg: dict, mode: str, verify: str) -> dict | None:
+    """Auto mode's terms, all settled before anything starts: nothing is asked after this."""
+    if not a.auto:
+        if a.budget or a.escalate or a.council_plan:
+            raise Fail("--budget, --escalate and --council-plan go with --auto")
+        return None
+    if not verify and mode != "council":
+        raise Fail("auto mode needs an acceptance command (--verify, or `verify` in the config): ask the user")
+    if mode == "council" and not a.council_plan:
+        raise Fail("auto council: ask the user what follows the vote, then pass --council-plan top|merge|stop")
+    budget = dict(BUDGET)
+    for item in a.budget or []:
+        k, _, v = item.partition("=")
+        if k not in BUDGET or not v.isdigit() or int(v) < 1:
+            raise Fail(f"bad budget {item!r}: rounds=N agents=N minutes=N")
+        budget[k] = int(v)
+    for spec in [*(a.builders or []), *(a.escalate or [])]:
+        resolve(cfg, spec)  # a typo found now, not an hour in
+    return {"budget": budget, "escalate": a.escalate or [], "council_plan": a.council_plan,
+            "started": time.time(), "agents": 0}
 
 
 def part_scope(st: dict, name: str) -> str:
@@ -96,19 +122,35 @@ def cmd_build(a) -> None:
     if st["mode"] == "council":
         raise Fail("a council task builds nothing: use `drover propose`")
     cfg = load_config(Path(st["repo"]))
-    agents = [resolve(cfg, spec) for spec in a.agents or [cfg["builder"]]]  # all valid before any starts
+    agents = [resolve(cfg, spec) for spec in a.agents or st.get("builders") or [cfg["builder"]]]
+    names = a.parts or list(st["parts"])
+    unknown = [n for n in names if n not in st["parts"]]
+    if unknown:
+        raise Fail(f"no part {', '.join(unknown)}; parts: {', '.join(st['parts'])}")
+    left = feedback_targets(st) if a.parts else {}  # what the builder being replaced left unsolved
     st["pending"] = []
     started = []
-    for i, (name, part) in enumerate(st["parts"].items()):
+    for i, name in enumerate(names):
+        part = st["parts"][name]
         r = agents[i % len(agents)]
+        if part["terminal"]:
+            end_terminal(part["terminal"])
         report = out_dir(part["worktree"]) / "build-report.md"
         report.unlink(missing_ok=True)
+        note = build_note(st, name)
+        if a.parts:
+            note += ("\n\nAnother builder worked on this before you; its edits are still in the worktree. Keep "
+                     "what is right and finish the task." + ("\nProblems still open:\n" + "\n".join(left[name])
+                                                                if left.get(name) else ""))
         prompt = render("build.md", goal=st["goal"], worktree=part["worktree"], base=st["base"],
                         allowed=part_scope(st, name), verify=st["verify"] or "(none)", report=report,
-                        note=build_note(st, name))
+                        note=note.strip())
         t = launch(st, term_name(st, name), part["worktree"], r["argv"], prompt)
         part.update(agent=r["spec"], vendor=r["vendor"], terminal=t)
         started.append({"part": name, "agent": r["spec"], "terminal": t, "report": str(report)})
+    if a.parts:  # a new attempt: its rounds count afresh, and the last check is no longer current
+        st["round"] += 1
+        st.update(rung=st.get("rung", 0) + 1, rung_round=st["round"], check_ok=None)
     save(st, d)
     out({"builders": started, "next": f"drover wait {a.id}"})
 
@@ -273,8 +315,9 @@ def cmd_fix(a) -> None:
     if not targets:
         raise Fail("nothing to fix: the check passed and no valid review reported a finding "
                    "(`drover verdict` lists reviews to run again under redo)")
-    if st["round"] >= cfg["max_rounds"]:
-        out({"ask_user": f"{st['round']} round(s) used (max_rounds {cfg['max_rounds']}); still failing",
+    used = st["round"] - st.get("rung_round", 1) + 1  # rounds of the current builders
+    if used >= cfg["max_rounds"]:
+        out({"ask_user": f"{used} round(s) used by these builders (max_rounds {cfg['max_rounds']}); still failing",
              "feedback": targets}, 3)
     st["round"] += 1
     st["check_ok"] = None

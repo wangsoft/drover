@@ -1,6 +1,6 @@
 ---
 name: drover
-description: Route a coding task by difficulty and run it with other agents over herdr-core (hc) — another agent builds in its own worktree (or several: parallel lanes, or best-of-N tries picked by a score; or a council of models proposes and judges blind), you check, fresh agents of a different model family review (more reviewers for bigger changes), findings go back until all pass. Use for "/drover <goal>", or when asked to delegate a change, get it built and reviewed by other agents, or use a builder/reviewer team.
+description: Route a coding task by difficulty and run it with other agents over herdr-core (hc) — another agent builds in its own worktree (or several: parallel lanes, or best-of-N tries picked by a score; or a council of models proposes and judges blind), you check, fresh agents of a different model family review (more reviewers for bigger changes), findings go back until all pass. With --auto it asks once, then runs to a commit or a stop within a budget, stepping up to stronger models when builders can't finish. Use for "/drover <goal>", "/drover --auto <goal>", or when asked to delegate a change, get it built and reviewed by other agents, or use a builder/reviewer team.
 ---
 
 # drover: you coordinate, other agents build and review
@@ -140,6 +140,41 @@ Read the top proposals and merge the strongest ideas into one plan (write it to 
 to the user with the ranking. Only after they approve: `drover close <id>`, then build it as a
 medium task with `drover start <new id> --goal-file <plan>`. `tally` lists judges with a
 malformed result under `redo`: run `drover judge` again only if most judges failed.
+
+## 7. Auto mode: `/drover --auto <goal>`, or "just get it done"
+
+Ask once, at the start; then nothing until the report.
+
+1. Triage, choose agents and models (above), find the acceptance command, and set `--allow` to what
+   the goal touches. No acceptance command found → it is part of the one question (drover refuses
+   auto mode without one).
+2. One message, one question: show the path, the builders, the escalation list (who takes over if
+   they can't finish: a stronger model or effort, then another vendor, e.g.
+   `codex:gpt-6.2-astra@high claude:opus@xhigh`), the acceptance command, the allowed paths and the
+   budget (default `rounds=6 agents=12 minutes=90`). For a council, also ask what follows the vote:
+   build the top proposal (`top`), build a plan you merge from the best ideas (`merge`), or stop
+   with the ranking (`stop`). Ask the user to confirm or change any of it.
+3. Start, then run until it returns something other than `running`:
+   ```sh
+   drover start <id> --goal "..." --verify "..." [--allow ...] [--lane ... | --tries N --score ... | --council] \
+     --auto --builders <spec...> --escalate <spec...> [--budget rounds=6 agents=12 minutes=90] \
+     [--council-plan top|merge|stop]
+   drover run <id>        # returns within --timeout (480 s); "running" → run it again
+   ```
+   `drover run` builds, checks, reviews and sends fixes by itself, answers trust dialogs, and
+   replaces builders that can't finish with the next in `--escalate`.
+4. What it returns (`needs`), and what you do, without asking:
+   - `commit`: `drover commit <id> -m "<summary>"`, `drover close <id>`, report.
+   - `running`: `drover run <id>` again.
+   - `plan` (council): `top` → `drover start <new id> --goal-file <the first proposal's file> --auto ...`
+     with the same terms; `merge` → write the merged plan to a file, then the same. `drover run <new id>`.
+   - `review_failed`, `reviewer_edits`: `drover review <id> --roles <roles> --agent <a reviewer of
+     another vendor>`, then `drover run <id>`. A second time: stop and report.
+   - `look`: an agent waits for something other than a trust dialog. `hc read <t> --lines 40`;
+     answer only when the answer is obvious and safe, then `drover run <id>`; else stop and report.
+   - exit 4 (`budget`, `exhausted`, `council_done`): stop and report.
+5. Report as below, plus each escalation (`drover status <id>`, `escalations`) and the budget used.
+   On a stop, also say what failed last and what you would try next. The branch and worktree stay.
 
 ## When `wait` says needs_look
 

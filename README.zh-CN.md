@@ -155,10 +155,33 @@ drover models [agent...]   # 菜单：厂商、强度、档位、价格、用途
 - 不存在的模型或强度会被拒绝，一个 agent 都不会启动。评审规则按模型名判断的厂商来执行：pi 跑 Claude
   模型时，Claude 不能评审它。
 
+## 自动模式
+
+`/drover --auto <目标>`：调度者只在开始时问你一次，之后一直做到提交，或者遇到必须停下的原因。
+
+1. 它在一条消息里列出计划：路径、开发者、开发者做不完时谁接手（先换更强的模型或强度，再换一家厂商）、
+   验收命令、允许改动的路径和预算。如果是委员会，还会问投票之后怎么办：实现第一名方案、由它整合各方案
+   的好想法再实现，还是带着排名直接停下。你确认或修改。
+2. 然后 `drover run` 驱动循环，循环里没有模型参与：开发、检查、评审、修复，再来一轮。agent 第一次打开
+   新 worktree 时弹出的信任对话框，它会自动回答。开发者用完轮数、回报 CANNOT 或卡住时，由 `--escalate`
+   里的下一个接手，并带上已有的修改和仍未解决的问题。
+3. 结果是 `drover/<id>` 上的一个提交；或者预算（默认 6 轮、12 个 agent、90 分钟）或升级列表用完时停止
+   （退出码 4）。两种情况都会给你报告，不会合并或推送任何东西。
+
+```sh
+drover start <id> --goal "..." --verify "pytest -q" --auto \
+  --builders pi:openrouter/moonshotai/kimi-k3@medium --escalate codex@high claude:opus@xhigh \
+  [--budget rounds=6 agents=12 minutes=90] [--council-plan top|merge|stop]
+drover run <id>      # 最多等 --timeout（480 秒）就返回；显示 running 时再运行一次
+```
+
+没有验收命令时，drover 不允许自动模式：没有可检查的东西，“完成”就没有意义。不加 `--auto` 时，
+`drover run` 驱动同样的循环，每遇到需要决定的地方就返回，由调度者来问你。
+
 ## 命令
 
 这些命令由技能驱动，你也可以自己运行。每个命令都输出 JSON；退出码：0 成功，1 检查或评审未通过，
-2 用法错误，3 轮数用完（需要询问用户）。
+2 用法错误，3 轮数用完（需要询问用户），4 自动模式停止。
 
 ```sh
 drover start <id> --goal "..." [--verify "pytest -q"] [--allow "src/*" "tests/*"]
@@ -172,6 +195,7 @@ drover fix <id>                         # 把失败和问题原样交给负责�
 drover commit <id> -m "..."             # 只提交检查并评审过的那份内容
 drover close <id>                       # 结束这些 agent；worktree 和分支保留
 drover models [--refresh | --research] [agent...]   # 见“模型与思考强度”
+drover run <id> [--timeout 480]                     # 自动推进循环，直到完成或需要决定
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # 车道
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N

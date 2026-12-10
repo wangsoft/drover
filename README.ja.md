@@ -162,10 +162,35 @@ drover models [agent...]   # メニュー：開発元、強さ、tier、価格�
 - 存在しないモデルや強さは、どのエージェントも起動する前に拒否されます。レビューの規則はモデル名から
   判断した開発元で適用されます：pi が Claude のモデルを動かすなら、Claude はそれをレビューできません。
 
+## 自動モード
+
+`/drover --auto <目標>`：調整役は最初に一度だけたずね、あとはコミットするか、止まる理由が出るまで進めます。
+
+1. 計画を一つのメッセージで示します：経路、作り手、作り手が終えられないときに引き継ぐもの（まず強いモデル
+   や強さ、次に別のベンダー）、受け入れコマンド、変更してよいパス、予算。評議会なら投票のあとどうするかも
+   たずねます：1 位の提案を作る、良いアイデアをまとめた計画を作る、または順位を出して止まる。あなたが確認
+   または変更します。
+2. そのあとは `drover run` がモデルを介さずにループを回します：作成、チェック、レビュー、修正、また次へ。
+   新しい worktree でエージェントが出す信頼の確認には自動で答えます。作り手がラウンドを使い切る、CANNOT と
+   報告する、止まってしまうときは、`--escalate` の次の作り手がそれまでの編集と未解決の問題を引き継ぎます。
+3. 結果は `drover/<id>` へのコミットか、予算（既定 6 ラウンド、12 エージェント、90 分）やエスカレーション
+   の一覧を使い切ったときの停止（終了コード 4）です。どちらでも報告があり、マージや push は行いません。
+
+```sh
+drover start <id> --goal "..." --verify "pytest -q" --auto \
+  --builders pi:openrouter/moonshotai/kimi-k3@medium --escalate codex@high claude:opus@xhigh \
+  [--budget rounds=6 agents=12 minutes=90] [--council-plan top|merge|stop]
+drover run <id>      # --timeout（480 秒）以内に戻る。running ならもう一度実行
+```
+
+受け入れコマンドがなければ、drover は自動モードを拒否します：確かめるものがなければ「完了」に意味がない
+からです。`--auto` なしでも `drover run` は同じループを回し、判断が必要なところで戻って調整役があなたに
+たずねます。
+
 ## コマンド
 
 スキルがこれらを動かしますが、自分で実行することもできます。どのコマンドも JSON を出力します。終了コードは
-0 成功、1 チェックまたは判定が不合格、2 使い方の誤り、3 ラウンドを使い切った（ユーザーに確認）です。
+0 成功、1 チェックまたは判定が不合格、2 使い方の誤り、3 ラウンドを使い切った（ユーザーに確認）、4 自動モードの停止です。
 
 ```sh
 drover start <id> --goal "..." [--verify "pytest -q"] [--allow "src/*" "tests/*"]
@@ -179,6 +204,7 @@ drover fix <id>                         # 失敗と指摘を、担当の作り�
 drover commit <id> -m "..."             # チェックとレビューを経た内容だけをコミット
 drover close <id>                       # エージェントを終了。worktree とブランチは残る
 drover models [--refresh | --research] [agent...]   # 「モデルと思考の強さ」を参照
+drover run <id> [--timeout 480]                     # ループを自動で回す。完了か判断が必要になるまで
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # レーン
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N

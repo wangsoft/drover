@@ -167,6 +167,8 @@ def term_info(t: str) -> dict:
 def launch(st: dict, name: str, cwd: str, argv: list[str], prompt: str) -> str:
     """Start an agent with its task as its last argument; wait() follows it from here."""
     end_terminal(name)  # an earlier attempt at this same step still holds the name: replaced
+    if st.get("auto"):
+        st["auto"]["agents"] += 1  # counted against the budget
     r = hc("run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", *argv, prompt)
     st["pending"].append({"terminal": r["address"], "name": name, "turn": 0, "since": time.time()})
     return r["address"]
@@ -187,8 +189,8 @@ def wait_terminal(p: dict, began: float, deadline: float) -> dict:
         if settled(p, info):
             break
         left = deadline - time.time()
-        if left <= 0:
-            break
+        if left <= 0 or info["status"] in ("blocked", "error"):
+            break  # blocked: a question or a dialog on its screen, even before its first turn
         if info["status"] in (None, "idle") and info["turn"] <= p["turn"]:
             # counted from this call too: after someone answered a dialog, it gets a fresh start
             if time.time() - max(p.get("since", 0), began) > BOOT_LIMIT:

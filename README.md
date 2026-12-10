@@ -169,10 +169,38 @@ drover models [agent...]   # the menu: maker, efforts, tier, cost, use
 - An unknown model or effort is refused before any agent starts. The reviewer rule uses the model's
   maker, from its name: pi running a Claude model can't be reviewed by Claude.
 
+## Auto mode
+
+`/drover --auto <goal>`: the coordinator asks you once, then works until there is a commit or a
+reason to stop.
+
+1. It shows its plan in one message: the path, the builders, who takes over if they can't finish
+   (a stronger model or effort, then another vendor), the acceptance command, the allowed paths and
+   the budget. For a council, it also asks what follows the vote: build the top proposal, build a
+   plan it merges from the best ideas, or stop with the ranking. You confirm or change it.
+2. Then `drover run` drives the loop with no model in it: build, check, review, fix, again. It
+   answers the trust dialog an agent shows on a new worktree, and when builders use up their rounds,
+   say CANNOT or get stuck, the next ones in `--escalate` take over with the edits so far and the
+   problems still open.
+3. It ends with a commit on `drover/<id>`, or stops (exit 4) when the budget (default 6 rounds,
+   12 agents, 90 minutes) or the escalation list is used up. Either way you get a report, and nothing
+   is merged or pushed.
+
+```sh
+drover start <id> --goal "..." --verify "pytest -q" --auto \
+  --builders pi:openrouter/moonshotai/kimi-k3@medium --escalate codex@high claude:opus@xhigh \
+  [--budget rounds=6 agents=12 minutes=90] [--council-plan top|merge|stop]
+drover run <id>      # returns within --timeout (480 s); run it again while it says running
+```
+
+drover refuses auto mode without an acceptance command: with nothing to check, "done" means
+nothing. Without `--auto`, `drover run` drives the same loop and returns at each decision for the
+coordinator to ask you.
+
 ## Commands
 
 The skill drives these. You can also run them yourself. Every command prints JSON; exit codes are
-0 ok, 1 failed check or verdict, 2 usage error, 3 rounds used up (ask the user).
+0 ok, 1 failed check or verdict, 2 usage error, 3 rounds used up (ask the user), 4 auto mode stopped.
 
 ```sh
 drover start <id> --goal "..." [--verify "pytest -q"] [--allow "src/*" "tests/*"]
@@ -186,6 +214,7 @@ drover fix <id>                         # failures and findings, verbatim, to th
 drover commit <id> -m "..."             # exactly the checked, reviewed tree
 drover close <id>                       # end the agents; worktrees and branches stay
 drover models [--refresh | --research] [agent...]   # see Models and effort
+drover run <id> [--timeout 480]                     # the loop by itself, until done or a decision
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # lanes
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N

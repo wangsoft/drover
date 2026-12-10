@@ -159,10 +159,34 @@ drover models [agent...]   # 메뉴: 제조사, 강도, tier, 가격, 용도
 - 없는 모델이나 강도는 어떤 에이전트도 시작하기 전에 거부됩니다. 리뷰 규칙은 모델 이름으로 판단한
   제조사로 적용됩니다: pi가 Claude 모델을 돌리면 Claude는 그것을 리뷰할 수 없습니다.
 
+## 자동 모드
+
+`/drover --auto <목표>`: 조율자는 처음에 한 번만 묻고, 그 뒤로는 커밋하거나 멈출 이유가 생길 때까지 진행합니다.
+
+1. 계획을 메시지 하나로 보여 줍니다: 경로, 작성자, 작성자가 끝내지 못할 때 이어받을 에이전트(먼저 더 강한
+   모델이나 강도, 다음은 다른 회사), 인수 명령, 변경해도 되는 경로, 예산. 위원회라면 투표 뒤에 무엇을 할지도
+   묻습니다: 1위 제안을 만들기, 좋은 아이디어를 합친 계획을 만들기, 또는 순위만 내고 멈추기. 여러분이 확인하거나
+   바꿉니다.
+2. 그다음 `drover run`이 모델 없이 루프를 돌립니다: 작성, 검사, 리뷰, 수정, 다시 반복. 새 worktree에서 에이전트가
+   띄우는 신뢰 확인에는 자동으로 답합니다. 작성자가 라운드를 다 쓰거나, CANNOT을 보고하거나, 멈추면
+   `--escalate`의 다음 작성자가 지금까지의 수정과 남은 문제를 이어받습니다.
+3. 결과는 `drover/<id>`에 대한 커밋이거나, 예산(기본 6라운드, 에이전트 12개, 90분) 또는 에스컬레이션 목록을 다 쓴
+   경우의 중단(종료 코드 4)입니다. 어느 쪽이든 보고가 있으며, 병합이나 push는 하지 않습니다.
+
+```sh
+drover start <id> --goal "..." --verify "pytest -q" --auto \
+  --builders pi:openrouter/moonshotai/kimi-k3@medium --escalate codex@high claude:opus@xhigh \
+  [--budget rounds=6 agents=12 minutes=90] [--council-plan top|merge|stop]
+drover run <id>      # --timeout(480초) 안에 돌아옴. running이면 다시 실행
+```
+
+인수 명령이 없으면 drover는 자동 모드를 거부합니다: 확인할 것이 없으면 "완료"는 의미가 없기 때문입니다.
+`--auto` 없이도 `drover run`은 같은 루프를 돌리고, 결정이 필요한 곳에서 돌아와 조율자가 여러분에게 묻습니다.
+
 ## 명령
 
 스킬이 이 명령들을 실행하지만, 직접 실행할 수도 있습니다. 모든 명령은 JSON을 출력합니다. 종료 코드는
-0 성공, 1 검사나 판정 불통과, 2 사용법 오류, 3 라운드 소진(사용자에게 확인)입니다.
+0 성공, 1 검사나 판정 불통과, 2 사용법 오류, 3 라운드 소진(사용자에게 확인), 4 자동 모드 중단입니다.
 
 ```sh
 drover start <id> --goal "..." [--verify "pytest -q"] [--allow "src/*" "tests/*"]
@@ -176,6 +200,7 @@ drover fix <id>                         # 실패와 지적을 맡은 작성자�
 drover commit <id> -m "..."             # 검사와 리뷰를 거친 내용만 커밋
 drover close <id>                       # 에이전트 종료. worktree와 브랜치는 남음
 drover models [--refresh | --research] [agent...]   # "모델과 사고 강도" 참고
+drover run <id> [--timeout 480]                     # 루프를 스스로 돌림. 완료나 결정이 필요할 때까지
 
 drover start <id> --goal "..." --lane web "web/*" --lane api "api/*"    # 레인
 drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of N

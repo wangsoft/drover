@@ -18,13 +18,20 @@ FAKE_HC = textwrap.dedent("""\
     cmd = sys.argv[1]
     if cmd == "run":
         n = sum(1 for _ in open(os.environ["FAKE_HC_LOG"]))
+        name = sys.argv[sys.argv.index("--name") + 1]
+        for part, path, text in json.loads(os.environ.get("FAKE_RUN_FILES", "[]")):
+            if part in name:  # this agent's work, done as it starts
+                open(path, "w").write(text)
         if os.environ.get("FAKE_RUN_WRITE"):  # the agent's work: a result file, written as it starts
             path, text = json.loads(os.environ["FAKE_RUN_WRITE"])
             open(path, "w").write(text)
         print(json.dumps({"address": f"t{n}"}))
     elif cmd == "get":
-        print(json.dumps({"state": "live", "turn": int(os.environ.get("FAKE_TURN", "1")),
-                          "status": {"state": "done"}}))
+        sends = sum(1 for line in open(os.environ["FAKE_HC_LOG"]) if json.loads(line)[:2] == ["send", sys.argv[2]])
+        print(json.dumps({"state": "live", "turn": int(os.environ.get("FAKE_TURN", 1 + sends)),
+                          "status": {"state": os.environ.get("FAKE_STATUS", "done")}}))
+    elif cmd == "read":
+        print(os.environ.get("FAKE_SCREEN", ""))
     else:
         print("{}")
 """)

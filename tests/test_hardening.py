@@ -134,3 +134,14 @@ class CouncilHardeningTest(Base):
             judged = {blind[L] for L in j["judges"]}
             if j["agent"].startswith("claude"):
                 self.assertEqual(judged, {"codex"})
+
+
+class BlockedAtStartTest(Base):
+    def test_a_dialog_before_the_first_turn_is_reported_at_once(self):
+        self.start()
+        self.run_cli("build", "t1")
+        import time
+        t0 = time.time()
+        r = self.run_cli("wait", "t1", "--timeout", "30", code=1, env={"FAKE_TURN": "0", "FAKE_STATUS": "blocked"})
+        self.assertLess(time.time() - t0, 10)
+        self.assertEqual(r["needs_look"], ["t1-build"])
