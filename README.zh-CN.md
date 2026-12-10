@@ -63,6 +63,18 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 
 它把 `drover` 命令链接到 `~/.local/bin`，把 `/drover` 技能链接到 `~/.claude/skills`。挪动目录后重新运行一次即可。
 
+## 在 Herdr 中安装
+
+drover 是为 [Herdr](https://herdr.dev) 设计的：它启动的每个开发者和评审者，都会作为终端显示在启动它的 agent 下面。
+
+1. 从 [herdr.dev](https://herdr.dev) 安装 Herdr 应用。在 Herdr 的终端里确认 `hc --version` 能输出版本号。
+2. 在 Herdr 的终端里运行上面的安装命令。也可以交给 agent：在窗格中打开 Claude Code，对它说
+   *“从 https://github.com/wangsoft/drover 安装 drover：克隆下来并运行 ./install.sh”*。
+3. 在窗格里开一个新的 Claude Code 会话，让它加载 `/drover` 技能。
+4. drover 运行时，开发者和评审者会列在侧栏 Agents 中这个会话的下面。点一个即可查看（Keep 会把它放进独立的标签页），
+   也可以直接在里面输入来引导它。如果 `drover wait` 报告某个 agent 为 `needs_look`，说明它停在提示上
+   （比如信任对话框）：打开它回答即可。
+
 ## 快速开始
 
 在一个已经提交干净的 git 仓库里，在 Herdr 窗格中打开 Claude Code，输入：

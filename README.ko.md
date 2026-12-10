@@ -63,6 +63,20 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 
 `drover` 명령을 `~/.local/bin`에, `/drover` 스킬을 `~/.claude/skills`에 링크합니다. 폴더를 옮긴 뒤에는 다시 실행하세요.
 
+## Herdr에서 설치
+
+drover는 [Herdr](https://herdr.dev)를 위해 만들어졌습니다. drover가 시작한 작성자와 리뷰어는 모두
+시작한 에이전트 아래에 터미널로 표시됩니다.
+
+1. [herdr.dev](https://herdr.dev)에서 Herdr 앱을 설치합니다. Herdr 터미널에서 `hc --version`이
+   버전을 출력하는지 확인하세요.
+2. Herdr 터미널에서 위의 설치 명령을 실행합니다. 에이전트에게 맡길 수도 있습니다. 창에서 Claude Code를 열고
+   *"https://github.com/wangsoft/drover 에서 drover를 설치해 줘. clone 하고 ./install.sh 를 실행"* 이라고 요청하세요.
+3. 창에서 새 Claude Code 세션을 시작해 `/drover` 스킬을 불러오게 합니다.
+4. drover가 실행되는 동안 작성자와 리뷰어는 사이드바 Agents에서 그 세션 아래에 나열됩니다. 하나를 클릭하면
+   들여다볼 수 있고(Keep을 누르면 전용 탭이 생깁니다), 안에 입력해 방향을 잡아 줄 수도 있습니다. `drover wait`가
+   `needs_look`이라고 보고하면 그 에이전트는 프롬프트(신뢰 확인 등)에서 기다리는 중입니다. 열어서 답해 주세요.
+
 ## 빠른 시작
 
 깨끗하게 커밋된 git 저장소에서, Herdr 창에 Claude Code를 열고 입력합니다.

@@ -69,6 +69,22 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 This links the `drover` command into `~/.local/bin` and the `/drover` skill into
 `~/.claude/skills`. Re-run it after moving the folder.
 
+## Install in Herdr
+
+drover is made for [Herdr](https://herdr.dev): every builder and reviewer it starts shows up as a
+terminal under the agent that started it.
+
+1. Install the Herdr app from [herdr.dev](https://herdr.dev). In a Herdr terminal, check that
+   `hc --version` prints a version.
+2. In a Herdr terminal, run the install line above. Or let your agent do it: open Claude Code in a
+   pane and ask *"Install drover from https://github.com/wangsoft/drover: clone it and run
+   ./install.sh"*.
+3. Start a new Claude Code session in a pane, so it loads the `/drover` skill.
+4. While drover runs, the builders and reviewers are listed under that session in the Agents
+   sidebar. Click one to peek at it (Keep gives it a tab of its own), or type in it to steer it.
+   If `drover wait` reports one as `needs_look`, it is waiting at a prompt, such as a trust
+   dialog: open it and answer.
+
 ## Quick start
 
 In a git repository with a clean commit, open Claude Code in a Herdr pane and type:

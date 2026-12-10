@@ -65,6 +65,21 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 
 `drover` コマンドを `~/.local/bin` に、`/drover` スキルを `~/.claude/skills` にリンクします。フォルダを移動したら再実行してください。
 
+## Herdr でのインストール
+
+drover は [Herdr](https://herdr.dev) のために作られています。drover が起動した作り手とレビュアーは、
+起動したエージェントの下にターミナルとして表示されます。
+
+1. [herdr.dev](https://herdr.dev) から Herdr アプリをインストールします。Herdr のターミナルで
+   `hc --version` がバージョンを表示することを確認してください。
+2. Herdr のターミナルで上のインストールコマンドを実行します。エージェントに任せることもできます。ペインで
+   Claude Code を開き、*「https://github.com/wangsoft/drover から drover をインストールして。clone して
+   ./install.sh を実行」* と頼んでください。
+3. ペインで新しい Claude Code セッションを始め、`/drover` スキルを読み込ませます。
+4. drover の実行中、作り手とレビュアーはサイドバーの Agents でそのセッションの下に並びます。クリックすると
+   のぞけます（Keep で専用のタブになります）。中に入力して方向を指示することもできます。`drover wait` が
+   `needs_look` と報告したら、そのエージェントはプロンプト（信頼の確認など）で待っています。開いて答えてください。
+
 ## クイックスタート
 
 クリーンにコミットされた git リポジトリで、Herdr のペインに Claude Code を開いて入力します。
