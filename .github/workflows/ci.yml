@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.9", "3.13"]
+        exclude:
+          # actions/setup-python builds Python 3.9 for Ubuntu up to 24.04, and ubuntu-latest is 26.04:
+          # 3.9 on Ubuntu runs on ubuntu-24.04 instead.
+          - os: ubuntu-latest
+            python: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python: "3.9"
+    runs-on: ${{ matrix.os }}
+    env:
+      # The tests make commits; a CI machine has no git identity.
+      GIT_AUTHOR_NAME: drover-ci
+      GIT_AUTHOR_EMAIL: ci@example.invalid
+      GIT_COMMITTER_NAME: drover-ci
+      GIT_COMMITTER_EMAIL: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sh -n install.sh
+      - run: sh -n scripts/release.sh
+      - run: cd tests && python3 -m unittest -q
