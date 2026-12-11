@@ -247,6 +247,7 @@ drover verdict <id>                     # did every reviewer pass, with evidence
 drover fix <id>                         # failures and findings, verbatim, to the builder that owns them
 drover commit <id> -m "..."             # exactly the checked, reviewed tree
 drover close <id>                       # end the agents; worktrees and branches stay
+drover gc [--all] [--yes]               # preview cleanup of merged tasks
 drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # which agents take part
 drover models [--refresh | --research] [agent...]   # see Models and effort
 drover run <id> [--timeout 480]                     # the loop by itself, until done or a decision
@@ -256,6 +257,11 @@ drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of
 drover start <id> --goal "<question>" --council                        # council:
 drover propose <id>; drover judge <id>; drover tally <id>              #   propose, judge blind, rank
 ```
+
+`drover gc` lists tasks in the current repository, including legacy worktrees. `--all` also scans every repository
+under the configured worktrees root. A task is eligible when each task and part branch is already merged into
+the main checkout's `HEAD` or has been deleted, every worktree is clean, and each recorded terminal has finished
+or been confirmed removed. Add `--yes` to remove eligible worktrees and their remaining branches.
 
 ## What drover enforces
 

@@ -231,6 +231,7 @@ drover verdict <id>                     # 모든 리뷰어가 근거와 함께 �
 drover fix <id>                         # 실패와 지적을 맡은 작성자에게 그대로 전달
 drover commit <id> -m "..."             # 검사와 리뷰를 거친 내용만 커밋
 drover close <id>                       # 에이전트 종료. worktree와 브랜치는 남음
+drover gc [--all] [--yes]               # 병합된 작업의 정리 대상 미리 보기
 drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # 참여할 에이전트 고르기
 drover models [--refresh | --research] [agent...]   # "모델과 사고 강도" 참고
 drover run <id> [--timeout 480]                     # 루프를 스스로 돌림. 완료나 결정이 필요할 때까지
@@ -240,6 +241,11 @@ drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of
 drover start <id> --goal "<질문>" --council                             # 위원회:
 drover propose <id>; drover judge <id>; drover tally <id>              #   제안, 익명 평가, 순위
 ```
+
+`drover gc`는 이전 디렉터리 구조의 worktree를 포함해 현재 저장소의 작업을 보여 줍니다. `--all`을 붙이면 설정한
+worktree 루트 아래의 모든 저장소도 확인합니다. 작업과 각 파트의 브랜치가 기본 작업 디렉터리의 `HEAD`에 병합됐거나
+이미 삭제됐고, 모든 worktree에 커밋하지 않은 변경 사항이 없으며, 기록된 터미널이 모두 종료됐거나 제거된 것으로 확인되면 정리 대상이
+됩니다. `--yes`를 붙이면 정리 대상 worktree와 남은 브랜치를 삭제합니다.
 
 ## drover가 강제하는 것
 

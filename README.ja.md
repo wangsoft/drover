@@ -237,6 +237,7 @@ drover verdict <id>                     # 全レビュアーが証拠付きで�
 drover fix <id>                         # 失敗と指摘を、担当の作り手へそのまま渡す
 drover commit <id> -m "..."             # チェックとレビューを経た内容だけをコミット
 drover close <id>                       # エージェントを終了。worktree とブランチは残る
+drover gc [--all] [--yes]               # マージ済みタスクの削除対象を表示
 drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # 参加するエージェントを選ぶ
 drover models [--refresh | --research] [agent...]   # 「モデルと思考の強さ」を参照
 drover run <id> [--timeout 480]                     # ループを自動で回す。完了か判断が必要になるまで
@@ -246,6 +247,11 @@ drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of
 drover start <id> --goal "<問い>" --council                             # 評議会：
 drover propose <id>; drover judge <id>; drover tally <id>              #   提案、匿名採点、順位
 ```
+
+`drover gc` は、旧レイアウトの worktree も含め、現在のリポジトリのタスクを一覧表示します。`--all` を付けると、
+設定された worktree のルート配下にある全リポジトリも検索します。タスクと各パートのブランチがメインのチェックアウトの
+`HEAD` にマージ済みか削除済みで、すべての worktree に未コミットの変更がなく、記録された端末がすべて終了済みか削除済みと確認できたタスクが
+削除対象です。`--yes` を付けると、対象の worktree と残っているブランチを削除します。
 
 ## drover が強制すること
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import __version__, build, council, models, review, run, setup
+from . import __version__, build, council, gc, models, review, run, setup
 from .core import Fail, git, load_config, out
 
 
@@ -63,6 +63,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("-m", "--message", required=True)
     s.add_argument("--no-review", action="store_true")
     cmd("close", review.cmd_close, "end the task's agent terminals")
+    s = sub.add_parser("gc", help="list task worktrees eligible for cleanup")
+    s.add_argument("--all", action="store_true", help="include every repository under the worktrees root")
+    s.add_argument("--yes", action="store_true", help="remove eligible worktrees and branches")
+    s.set_defaults(fn=gc.cmd_gc)
     cmd("status", review.cmd_status, "the task's state")
     s = cmd("run", run.cmd_run, "go on by itself until done or something needs a judgement (auto: within budget)")
     s.add_argument("--timeout", type=int, default=480,

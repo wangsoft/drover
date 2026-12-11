@@ -44,15 +44,23 @@ class Fail(Exception):
     """A usage or setup error: printed as {"error": ...}, exit 2."""
 
 
+class TerminalNotFound(Fail):
+    """hc confirmed that the requested terminal does not exist."""
+
+
 def out(obj: dict, code: int = 0) -> None:
     print(json.dumps(obj, ensure_ascii=False, indent=1))
     sys.exit(code)
 
 
-def git(cwd, *args: str, check: bool = True, input: str | None = None) -> str:
+def git_result(cwd, *args: str, input: str | None = None) -> subprocess.CompletedProcess[str]:
     # quotepath off: paths come back as written (src/café.py), not quoted and escaped
-    r = subprocess.run(["git", "-c", "core.quotepath=false", "-C", str(cwd), *args],
-                       capture_output=True, text=True, input=input)
+    return subprocess.run(["git", "-c", "core.quotepath=false", "-C", str(cwd), *args],
+                          capture_output=True, text=True, input=input)
+
+
+def git(cwd, *args: str, check: bool = True, input: str | None = None) -> str:
+    r = git_result(cwd, *args, input=input)
     if check and r.returncode != 0:
         raise Fail(f"git {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
     return r.stdout
@@ -67,7 +75,11 @@ def hc(*args: str) -> dict:
     except json.JSONDecodeError:
         data = {"raw": text}
     if r.returncode != 0 or "error" in data:
-        raise Fail(f"hc {args[0]}: {data.get('error') or r.stderr.strip() or text}")
+        error = data.get("error")
+        detail = f"hc {args[0]}: {error or r.stderr.strip() or text}"
+        if args[0] == "get" and r.returncode == 3 and isinstance(error, dict) and error.get("kind") == "not_found":
+            raise TerminalNotFound(detail)
+        raise Fail(detail)
     return data
 
 

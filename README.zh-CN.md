@@ -226,6 +226,7 @@ drover verdict <id>                     # 每位评审都通过了吗？证据�
 drover fix <id>                         # 把失败和问题原样交给负责的开发者
 drover commit <id> -m "..."             # 只提交检查并评审过的那份内容
 drover close <id>                       # 结束这些 agent；worktree 和分支保留
+drover gc [--all] [--yes]               # 预览已合并任务的清理结果
 drover setup [--probe] [--agents a b] [--builder a] [--reviewers b]   # 选择参与的 agent
 drover models [--refresh | --research] [agent...]   # 见“模型与思考强度”
 drover run <id> [--timeout 480]                     # 自动推进循环，直到完成或需要决定
@@ -235,6 +236,10 @@ drover start <id> --goal "..." --tries 3 --score "python3 bench.py"    # best of
 drover start <id> --goal "<问题>" --council                             # 委员会：
 drover propose <id>; drover judge <id>; drover tally <id>              #   提方案、匿名评分、排名
 ```
+
+`drover gc` 列出当前仓库的任务，包括旧目录布局中的 worktree。`--all` 还会扫描配置的 worktree 根目录下的所有仓库。
+只有任务和各分项的分支均已合并到主工作区的 `HEAD` 或已删除、所有 worktree 均无未提交改动，且记录的终端均确认已结束或移除，
+任务才可清理。加上 `--yes` 会删除可清理的 worktree 和仍存在的任务分支。
 
 ## drover 强制保证的事
 
