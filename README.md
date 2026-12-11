@@ -69,7 +69,8 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 
 This links the `drover` command into `~/.local/bin`, and the `/drover` skill into `~/.agents/skills`
 (read by Codex, pi, Cursor, Gemini CLI and others) and `~/.claude/skills` (Claude Code). Re-run it
-after moving the folder.
+after moving the folder. Update with `git pull`; for a fixed release, check out its tag
+(`git checkout v0.1.0`, see [Releases](https://github.com/wangsoft/drover/releases)). `drover --version` says which you have.
 
 For an agent with another skills folder, add the skill with [`npx skills`](https://github.com/vercel-labs/skills):
 `npx skills add wangsoft/drover`. It still needs the `drover` command from `./install.sh`. The

@@ -271,5 +271,13 @@ class DroverTest(Base):
                       self.git("log", "-1", "--format=%B", cwd=w))
 
 
+
+class VersionTest(unittest.TestCase):
+    def test_the_version_has_its_changelog_section(self):
+        v = subprocess.run([sys.executable, str(CLI), "--version"], capture_output=True, text=True).stdout.split()[-1]
+        changelog = (CLI.parent.parent / "CHANGELOG.md").read_text()
+        self.assertIn(f"\n## {v} ", changelog)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -63,7 +63,8 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
 `drover` 명령을 `~/.local/bin`에, `/drover` 스킬을 `~/.agents/skills`(Codex, pi, Cursor, Gemini CLI 등이
-읽습니다)와 `~/.claude/skills`(Claude Code)에 링크합니다. 폴더를 옮긴 뒤에는 다시 실행하세요.
+읽습니다)와 `~/.claude/skills`(Claude Code)에 링크합니다. 폴더를 옮긴 뒤에는 다시 실행하세요. 업데이트는 `git pull`로, 특정 릴리스에 고정하려면 그 태그를 체크아웃합니다
+(`git checkout v0.1.0`, [Releases](https://github.com/wangsoft/drover/releases) 참고). `drover --version`이 지금 버전을 알려 줍니다.
 
 다른 스킬 폴더를 쓰는 에이전트라면 [`npx skills`](https://github.com/vercel-labs/skills)로 스킬을 추가할 수 있습니다:
 `npx skills add wangsoft/drover`. 이때도 `./install.sh`로 설치하는 `drover` 명령이 필요합니다. 조율자는 `hc`를

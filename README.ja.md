@@ -65,7 +65,8 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
 `drover` コマンドを `~/.local/bin` に、`/drover` スキルを `~/.agents/skills`（Codex、pi、Cursor、
-Gemini CLI などが読みます）と `~/.claude/skills`（Claude Code）にリンクします。フォルダを移動したら再実行してください。
+Gemini CLI などが読みます）と `~/.claude/skills`（Claude Code）にリンクします。フォルダを移動したら再実行してください。更新は `git pull`、特定のリリースに固定するならそのタグをチェックアウトします
+（`git checkout v0.1.0`、[Releases](https://github.com/wangsoft/drover/releases) を参照）。`drover --version` で今のバージョンがわかります。
 
 ほかのスキルフォルダを使うエージェントには、[`npx skills`](https://github.com/vercel-labs/skills) でスキルを追加できます：
 `npx skills add wangsoft/drover`。その場合も `./install.sh` で入れる `drover` コマンドが必要です。調整役は `hc` を

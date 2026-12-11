@@ -63,7 +63,8 @@ git clone https://github.com/wangsoft/drover && cd drover && ./install.sh
 ```
 
 它把 `drover` 命令链接到 `~/.local/bin`，把 `/drover` 技能链接到 `~/.agents/skills`（Codex、pi、Cursor、
-Gemini CLI 等都读这里）和 `~/.claude/skills`（Claude Code）。挪动目录后重新运行一次即可。
+Gemini CLI 等都读这里）和 `~/.claude/skills`（Claude Code）。挪动目录后重新运行一次即可。用 `git pull` 更新；想固定在某个版本，就检出它的标签（`git checkout v0.1.0`，
+见 [Releases](https://github.com/wangsoft/drover/releases)）。`drover --version` 显示当前版本。
 
 其他技能目录的 agent，可以用 [`npx skills`](https://github.com/vercel-labs/skills) 添加技能：
 `npx skills add wangsoft/drover`。它仍然需要 `./install.sh` 安装的 `drover` 命令。调度者必须能运行 `hc`：

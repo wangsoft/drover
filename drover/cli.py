@@ -13,12 +13,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import build, council, models, review, run, setup
+from . import __version__, build, council, models, review, run, setup
 from .core import Fail, git, load_config, out
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="drover", description=__doc__.split("\n\n")[0])
+    p.add_argument("--version", action="version", version=f"drover {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def cmd(name, fn, help, *args):
