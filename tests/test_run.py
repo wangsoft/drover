@@ -83,8 +83,8 @@ class RunTest(Base):
         self.assertEqual(len(self.runs()), 1)
 
     def test_cannot_goes_to_the_next_builder(self):
-        w, out = self.begin()
-        report = self.tmp / "proj.drover" / "t1" / ".drover" / "build-report.md"
+        _, out = self.begin()
+        report = out / "build-report.md"
         r = self.run_cli("run", "t1", code=1, env={"FAKE_RUN_FILES": json.dumps([["-build", str(report), "CANNOT: no"]])})
         self.assertEqual((r["needs"], r["parts"]), ("cannot", ["build"]))
 

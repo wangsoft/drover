@@ -1,4 +1,5 @@
 """drover against a throwaway git repo and a fake `hc`. Run: python3 -m unittest discover tests"""
+import hashlib
 import json
 import os
 import subprocess
@@ -42,9 +43,11 @@ class Base(unittest.TestCase):
     """A throwaway repo, a fake hc, and helpers. No tests of its own."""
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
         self.repo = self.tmp / "proj"
         self.repo.mkdir()
+        self.worktrees = self.tmp / "worktrees"
+        (self.repo / ".drover.json").write_text(json.dumps({"worktrees": str(self.worktrees)}))
         fake = self.tmp / "hc"
         fake.write_text(FAKE_HC)
         fake.chmod(0o755)
@@ -99,6 +102,33 @@ class Base(unittest.TestCase):
 
 
 class DroverTest(Base):
+
+    def test_start_uses_the_configured_worktrees_root(self):
+        w, out = self.start()
+        digest = hashlib.sha1(str(self.repo.resolve()).encode("utf-8")).hexdigest()[:6]
+        self.assertEqual(w, self.worktrees / f"proj-{digest}" / "t1")
+        self.assertTrue((out / "state.json").is_file())
+
+    def test_same_named_repos_use_different_worktree_folders(self):
+        first, _ = self.start()
+        second_repo = self.tmp / "other" / self.repo.name
+        self.git("clone", "-q", str(self.repo), str(second_repo))
+        self.repo = second_repo
+        second, _ = self.start()
+        self.assertEqual(first.parent.parent, self.worktrees)
+        self.assertEqual(second.parent.parent, self.worktrees)
+        self.assertNotEqual(first.parent, second.parent)
+
+    def test_legacy_task_is_found_and_reserves_its_id(self):
+        legacy = self.repo.parent / "proj.drover" / "t1"
+        self.git("worktree", "add", "-qb", "drover/t1", str(legacy))
+        out = legacy / ".drover"
+        out.mkdir()
+        state = {"id": "t1", "worktree": str(legacy)}
+        (out / "state.json").write_text(json.dumps(state))
+        self.assertEqual(self.run_cli("status", "t1", env={"DROVER_PATH": ""}), state)
+        error = self.run_cli("start", "t1", "--goal", "duplicate", code=2)["error"]
+        self.assertIn(f"task 't1' exists ({legacy})", error)
 
     def test_start_makes_worktree_on_its_own_branch(self):
         w, _ = self.start()

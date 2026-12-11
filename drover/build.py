@@ -14,8 +14,9 @@ import time
 from pathlib import Path
 
 from .core import (PART_RE, Fail, apply_diff, changed_files, changed_lines, check_id, end_terminal, git, hc,
-                   launch, load, load_config, main_repo, matches, needs_look, new_worktree, out, out_dir, render,
-                   run_shell, run_verify, save, stage, term_info, verify_reasons, wait_terminal, worktree_of)
+                   launch, legacy_worktree_of, load, load_config, main_repo, matches, needs_look, new_worktree, out,
+                   out_dir, render, run_shell, run_verify, save, stage, term_info, verify_reasons, wait_terminal,
+                   worktree_of)
 from .models import resolve
 from .review import read_review
 
@@ -39,18 +40,20 @@ def cmd_start(a) -> None:
             raise Fail(f"bad lane {lane}: --lane NAME GLOB [GLOB...], NAME 1-8 of a-z 0-9, unique")
         lanes[lane[0]] = lane[1:]
     auto = start_auto(a, cfg, mode, a.verify if a.verify is not None else cfg["verify"])
-    if (worktree_of(repo, a.id)).exists():
-        raise Fail(f"task {a.id!r} exists ({worktree_of(repo, a.id)}); pick another id")
+    root = cfg["worktrees"]
+    w = worktree_of(repo, a.id, root=root)
+    for path in (w, legacy_worktree_of(repo, a.id)):
+        if path.exists():
+            raise Fail(f"task {a.id!r} exists ({path}); pick another id")
 
     base = git(repo, "rev-parse", "HEAD").strip()
     dirty = bool(git(repo, "status", "--porcelain").strip())
-    w = worktree_of(repo, a.id)
     new_worktree(repo, w, f"drover/{a.id}", base)
     names = {"single": {"build": []}, "lanes": lanes, "best": {f"try{i + 1}": [] for i in range(a.tries or 0)},
              "council": {}}[mode]
     parts = {}
     for name, globs in names.items():
-        pw = w if mode == "single" else worktree_of(repo, a.id, name)
+        pw = w if mode == "single" else worktree_of(repo, a.id, name, root=root)
         if pw != w:
             new_worktree(repo, pw, f"drover/{a.id}--{name}", base)
         parts[name] = {"worktree": str(pw), "globs": globs, "agent": None, "vendor": None, "terminal": None,

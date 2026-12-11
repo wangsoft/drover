@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -35,6 +36,7 @@ DEFAULTS = {
     "verify": "",
     "allowed": [],
     "verify_timeout": 900,
+    "worktrees": "~/.drover/worktrees",
 }
 
 
@@ -99,9 +101,10 @@ def catalog_entry(key: str, a: dict) -> dict:
     return {k: v for k, v in entry.items() if k != "checked"}
 
 
-def load_config(repo: Path | None) -> dict:
+def load_config(repo: Path | None, *, resolve_agents: bool = True) -> dict:
     cfg = json.loads(json.dumps(DEFAULTS))
-    cfg["agents"] = {k: {} for k, e in CATALOG.items() if installed(e["argv"][0])}
+    if resolve_agents:
+        cfg["agents"] = {k: {} for k, e in CATALOG.items() if installed(e["argv"][0])}
     for path in (config_home() / "config.json", repo and repo / ".drover.json"):
         if path and path.exists():
             try:
@@ -113,6 +116,8 @@ def load_config(repo: Path | None) -> dict:
                 agents[key] = {**agents.get(key, {}), **a}
             cfg.update(extra)
             cfg["agents"] = agents
+    if not resolve_agents:
+        return cfg
     if cfg["use"] is not None:
         missing = [k for k in cfg["use"] if k not in cfg["agents"]]
         if missing:
@@ -135,8 +140,13 @@ def load_config(repo: Path | None) -> dict:
     return cfg
 
 
-def worktree_of(repo: Path, tid: str, part: str | None = None) -> Path:
-    return repo.parent / f"{repo.name}.drover" / (f"{tid}--{part}" if part else tid)
+def worktree_of(repo: Path, tid: str, part: str | None = None, *, root: str) -> Path:
+    digest = hashlib.sha1(str(repo.resolve()).encode("utf-8")).hexdigest()[:6]
+    return repo / os.path.expanduser(root) / f"{repo.name}-{digest}" / (f"{tid}--{part}" if part else tid)
+
+
+def legacy_worktree_of(repo: Path, tid: str) -> Path:
+    return repo.parent / f"{repo.name}.drover" / tid
 
 
 def out_dir(worktree) -> Path:
@@ -159,11 +169,14 @@ def check_id(tid: str) -> None:
 
 def load(tid: str) -> tuple[dict, Path]:
     check_id(tid)
-    d = out_dir(worktree_of(main_repo(), tid))
-    f = d / "state.json"
-    if not f.exists():
-        raise Fail(f"no task {tid!r} here; start it with: drover start {tid} --goal ...")
-    return json.loads(f.read_text()), d
+    repo = main_repo()
+    root = load_config(repo, resolve_agents=False)["worktrees"]
+    for w in (worktree_of(repo, tid, root=root), legacy_worktree_of(repo, tid)):
+        d = out_dir(w)
+        f = d / "state.json"
+        if f.exists():
+            return json.loads(f.read_text()), d
+    raise Fail(f"no task {tid!r} here; start it with: drover start {tid} --goal ...")
 
 
 def save(st: dict, d: Path) -> None:

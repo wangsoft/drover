@@ -239,8 +239,9 @@ drover propose <id>; drover judge <id>; drover tally <id>              #   提�
 
 调度者做决定，`drover` 做检查。以下各项都不依赖模型的一面之词：
 
-- **隔离。**开发者在 `<repo>.drover/<id>`、分支 `drover/<id>` 上工作。你自己的检出永远不会被改动，
-  也不会推送或合并任何东西。
+- **隔离。**开发者在 `<root>/<repo-name>-<hash6>/<id>` 中使用分支 `drover/<id>`。
+  配置项 `worktrees` 指定 `<root>`（默认为 `~/.drover/worktrees`），`<hash6>` 是主检出目录解析后的绝对路径的 SHA-1 哈希值的前六位十六进制字符。
+  你自己的检出永远不会被改动，也不会推送或合并任何东西。
 - **范围。**超出 `allowed` 的文件会让检查失败。移动文件算作“删除 + 新增”，所以把文件移出范围也会被发现。
 - **验收。**验收命令由 drover 亲自运行。它生成的文件不会进入提交；如果它改动了已跟踪的文件（格式化工具、
   快照更新），检查失败，因为这些改动没有人检查过。
@@ -263,7 +264,7 @@ agent 通过 `<worktree>/.drover/` 里的文件汇报。这个目录在 git 里�
   `needs_look`；回答一次（`hc read <t>`，然后 `hc keys <t> ...`），之后它会记住。
 - `check` 在前台运行验收命令。测试很慢时，用 `hc run -- drover check <id>`，让调度者保持可联系。
 - pi 没有沙箱：它做评审时靠 `guard` 保证只读，而不是它写不了。
-- 车道和尝试各有自己的 worktree（`<repo>.drover/<id>--<part>`）和分支，`close` 会列出它们。带有未跟踪残留
+- 车道和尝试各有自己的 worktree（`<root>/<repo-name>-<hash6>/<id>--<part>`）和分支，`close` 会列出它们。带有未跟踪残留
   （`__pycache__`）的 worktree，在你合并分支后需要 `git worktree remove --force`。
 - 委员会里，没有机制检查方案是否写了作者名字（只有提示词禁止）。
 - pi 的列表不说明模型用途，而且可能很长：先设 `only`，再运行 `drover models pi --research`。

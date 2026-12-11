@@ -260,8 +260,10 @@ drover propose <id>; drover judge <id>; drover tally <id>              #   propo
 
 The coordinator decides; `drover` checks. None of these rests on a model's word:
 
-- **Isolation.** Builders work in `<repo>.drover/<id>` on the branch `drover/<id>`. Your checkout
-  is never touched, and nothing is pushed or merged.
+- **Isolation.** Builders work in `<root>/<repo-name>-<hash6>/<id>` on the branch `drover/<id>`.
+  The `worktrees` config key sets `<root>` (default `~/.drover/worktrees`), and `<hash6>` is the first six
+  hex digits of the SHA-1 hash of the resolved absolute path to the main checkout.
+  Your checkout is never touched, and nothing is pushed or merged.
 - **Scope.** Files outside `allowed` fail the check. A move counts as a removal plus an addition, so
   moving a file out of scope is caught.
 - **Verify.** drover runs the acceptance command itself. Files it creates stay out of the commit. If
@@ -294,7 +296,7 @@ reached.
 - `check` runs the acceptance command in the foreground. For a slow suite, run
   `hc run -- drover check <id>` so the coordinator stays reachable.
 - pi has no sandbox: its reviews rely on `guard`, not on being unable to write.
-- Lanes and tries each get their own worktree (`<repo>.drover/<id>--<part>`) and branch; `close`
+- Lanes and tries each get their own worktree (`<root>/<repo-name>-<hash6>/<id>--<part>`) and branch; `close`
   lists them. A worktree with untracked leftovers (`__pycache__`) needs
   `git worktree remove --force` once you have merged the task's branch.
 - In a council, nothing checks that a proposal doesn't name its author (the prompt forbids it).
