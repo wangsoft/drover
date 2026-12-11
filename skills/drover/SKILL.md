@@ -1,6 +1,6 @@
 ---
 name: drover
-description: Route a coding task by difficulty and run it with other agents over herdr-core (hc) — another agent builds in its own worktree (or several: parallel lanes, or best-of-N tries picked by a score; or a council of models proposes and judges blind), you check, fresh agents of a different model family review (more reviewers for bigger changes), findings go back until all pass. With --auto it asks once, then runs to a commit or a stop within a budget, stepping up to stronger models when builders can't finish. Use for "/drover <goal>", "/drover --auto <goal>", or when asked to delegate a change, get it built and reviewed by other agents, or use a builder/reviewer team.
+description: "Route a coding task by difficulty and run it with other agents over herdr-core (hc) — another agent builds in its own worktree (or several: parallel lanes, or best-of-N tries picked by a score; or a council of models proposes and judges blind), you check, fresh agents of a different model family review (more reviewers for bigger changes), findings go back until all pass. With --auto it asks once, then runs to a commit or a stop within a budget, stepping up to stronger models when builders can't finish. Use for \"/drover <goal>\", \"/drover --auto <goal>\", or when asked to delegate a change, get it built and reviewed by other agents, or use a builder/reviewer team."
 ---
 
 # drover: you coordinate, other agents build and review
