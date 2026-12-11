@@ -29,11 +29,12 @@ FAKE_HC = textwrap.dedent("""\
         print(json.dumps({"address": f"t{n}"}))
     elif cmd == "get":
         if os.environ.get("FAKE_GET_ERROR"):
-            print('{"error": "hc unavailable"}')
+            print('{"error": "hc unavailable"}', file=sys.stderr)  # like hc: errors go to stderr
             sys.exit(1)
         calls = [json.loads(line) for line in open(os.environ["FAKE_HC_LOG"])]
         if ["rm", sys.argv[2]] in calls:
-            print(json.dumps({"error": {"kind": "not_found", "message": f"no terminal {sys.argv[2]!r}"}}))
+            print(json.dumps({"error": {"kind": "not_found", "message": f"no terminal {sys.argv[2]!r}"}}),
+                  file=sys.stderr)
             sys.exit(3)
         sends = sum(1 for call in calls if call[:2] == ["send", sys.argv[2]])
         print(json.dumps({"state": os.environ.get("FAKE_TERMINAL_STATE", "live"),

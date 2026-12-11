@@ -69,7 +69,8 @@ def git(cwd, *args: str, check: bool = True, input: str | None = None) -> str:
 def hc(*args: str) -> dict:
     exe = os.environ.get("DROVER_HC", "hc")
     r = subprocess.run([exe, *args], capture_output=True, text=True)
-    text = r.stdout.strip()
+    # hc prints results on stdout and errors, as {"error": ...}, on stderr
+    text = (r.stdout if r.returncode == 0 or r.stdout.strip() else r.stderr).strip()
     try:
         data = json.loads(text) if text else {}
     except json.JSONDecodeError:
