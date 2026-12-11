@@ -32,7 +32,14 @@ jobs:
       GIT_COMMITTER_NAME: drover-ci
       GIT_COMMITTER_EMAIL: ci@example.invalid
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object IDs, which actions/checkout (through v7) can't fetch: it makes a
+      # SHA-1 repository and finds no such commit. The repository is public, so plain git needs no token.
+      - name: Check out
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git -c protocol.version=2 fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
