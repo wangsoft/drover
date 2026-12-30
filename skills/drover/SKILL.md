@@ -191,3 +191,6 @@ Path chosen and why; the agents, models and efforts chosen and why; branch and c
 try's score and the winner; files changed; the last lines of the verify output; each
 round's check and verdict, with which agents built and reviewed; what is left uncommitted in the
 worktree. Never push, merge or delete worktrees — the user does that (`close` lists them).
+
+If a finding shows a rule that holds for the whole project, not a one-off slip, propose one line for its
+`AGENTS.md` (or `CLAUDE.md`), which every builder reads first. Quote the finding; the user decides whether to add it.
