@@ -3,6 +3,16 @@
 Versions follow [semver](https://semver.org): before 1.0, a minor version may change commands,
 config keys or the state file; each such change is listed here.
 
+## 0.2.0 — 2026-12-30
+
+- **`prepare`** (config key): a command drover runs once in each new worktree, such as `uv sync` or
+  `npm ci`, so builders and checks have the project's dependencies. If it fails or leaves files git
+  sees, `drover start` fails and removes the worktrees. Not run for a council.
+- **`drover gc`** lists task worktrees; with `--yes` it removes the merged, clean ones whose
+  terminals have finished, and their branches. `--all` covers every repository.
+- Errors from `hc` are read from stderr, where it prints them.
+- CI on Linux and macOS with Python 3.9 and 3.13; a release needs CI to have passed on its commit.
+
 ## 0.1.0 — 2026-12-11
 
 The first release.
