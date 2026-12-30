@@ -22,6 +22,41 @@ class LanesRepo:
         return Path(s["worktree"]), {k: Path(v) for k, v in s["parts"].items()}
 
 
+class PrepareTest(LanesRepo, Base):
+    def configure(self, cmd):
+        (self.repo / ".gitignore").write_text("deps/\n")
+        self.git("add", ".gitignore")
+        self.git("commit", "-q", "-m", "ignore")
+        (self.repo / ".drover.json").write_text(json.dumps({"worktrees": str(self.worktrees), "prepare": cmd}))
+
+    def assert_nothing_left(self):
+        self.assertEqual(self.git("branch", "--list", "drover/*"), "")
+        self.assertEqual(self.git("worktree", "list", "--porcelain").count("worktree "), 1)
+
+    def test_it_runs_in_the_tasks_worktree_and_every_lanes(self):
+        self.configure("mkdir deps && touch deps/lib")
+        main, parts = self.start_lanes()
+        for w in (main, *parts.values()):
+            self.assertTrue((w / "deps" / "lib").is_file(), w)
+        self.assertFalse((self.repo / "deps").exists())
+
+    def test_a_failure_removes_the_worktrees_and_frees_the_id(self):
+        self.configure("echo no network; test ! -d ../t1--web")
+        error = self.run_cli("start", "t1", "--goal", "g", "--lane", "web", "web/*", code=2)["error"]
+        self.assertIn("no network", error)
+        self.assert_nothing_left()
+        self.start()  # one worktree: the same command passes, and the id is free
+
+    def test_files_git_sees_fail_the_start(self):
+        self.configure("touch leftover")
+        self.assertIn("leftover", self.run_cli("start", "t1", "--goal", "g", code=2)["error"])
+        self.assert_nothing_left()
+
+    def test_a_council_does_not_run_it(self):
+        self.configure("false")
+        self.start("--council")
+
+
 class LanesTest(LanesRepo, Base):
     def test_each_lane_builds_in_its_own_worktree(self):
         main, parts = self.start_lanes()

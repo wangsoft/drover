@@ -33,6 +33,7 @@ DEFAULTS = {
     "roles": ["security", "edge_cases", "simplicity", "ux"],
     "large_lines": 300,
     "max_rounds": 3,
+    "prepare": "",
     "verify": "",
     "allowed": [],
     "verify_timeout": 900,
@@ -173,6 +174,23 @@ def new_worktree(repo: Path, path: Path, branch: str, base: str) -> None:
     git(repo, "worktree", "add", "-q", "-b", branch, str(path), base)
     out_dir(path).mkdir()
     (out_dir(path) / ".gitignore").write_text("*\n")
+
+
+def prepare(worktrees: list[Path], cmd: str, timeout: int) -> None:
+    """Run the project's prepare command (install dependencies) in each new worktree."""
+    for w in worktrees:
+        code, output = run_shell(cmd, str(w), timeout)
+        if code != 0:
+            raise Fail(f"prepare command failed (exit {code}) in {w}: {cmd}\n{output[-3000:]}")
+        left = git(w, "status", "--porcelain").strip()
+        if left:  # it would be committed as the builder's work
+            raise Fail(f"the prepare command changed files git sees; ignore them in git or don't create them:\n{left}")
+
+
+def discard_worktree(repo: Path, path: Path, branch: str) -> None:
+    """Undo new_worktree(), before any agent has worked in it."""
+    git(repo, "worktree", "remove", "--force", str(path))
+    git(repo, "branch", "-D", "--", branch)
 
 
 def check_id(tid: str) -> None:

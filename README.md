@@ -132,6 +132,7 @@ take part, and the default builder and reviewers. For more, copy `config.example
 | `roles` | review roles for large changes (`prompts/roles/<role>.md`); default security, edge cases, simplicity, UX |
 | `large_lines` | changed lines from which one reviewer per role is used (default 300) |
 | `max_rounds` | build/fix rounds before the user is asked (default 3) |
+| `prepare` | run once in each new worktree (`uv sync`, `npm ci`): a worktree has only committed files, no installed dependencies. If it fails or leaves files git sees, `start` fails and removes the worktrees. Not run for a council. |
 | `verify`, `allowed` | the project's acceptance command, and the globs a change may touch |
 | `agents.<name>.only` | globs: the models offered for that agent (pi can list dozens) |
 | `agents.<name>.models` | per model: `use`, `tier`, `cost`, `vendor`; yours win over the CLI's list and research |
@@ -300,8 +301,8 @@ reached.
 
 - On first use in a repo, Claude Code and Codex ask whether to trust it. `drover wait` reports the
   agent as `needs_look`; answer once (`hc read <t>`, then `hc keys <t> ...`) and it remembers.
-- `check` runs the acceptance command in the foreground. For a slow suite, run
-  `hc run -- drover check <id>` so the coordinator stays reachable.
+- `start` runs `prepare`, and `check` the acceptance command, in the foreground. For a slow suite, run
+  `hc run -- drover check <id>` (the same for `start`) so the coordinator stays reachable.
 - pi has no sandbox: its reviews rely on `guard`, not on being unable to write.
 - Lanes and tries each get their own worktree (`<root>/<repo-name>-<hash6>/<id>--<part>`) and branch; `close`
   lists them. A worktree with untracked leftovers (`__pycache__`) needs

@@ -120,6 +120,7 @@ drover 使用本机已安装的编码 agent；`drover setup`（`install.sh` 会�
 | `roles` | 大改动时的评审角色（`prompts/roles/<role>.md`）；默认是安全、边界情况、简洁、用户体验 |
 | `large_lines` | 改动行数达到多少时改为按角色各派一位评审（默认 300） |
 | `max_rounds` | 开发/修复最多几轮，之后询问用户（默认 3） |
+| `prepare` | 在每个新 worktree 里运行一次（`uv sync`、`npm ci`）：worktree 只有已提交的文件，没有装好的依赖。命令失败，或留下 git 能看到的文件时，`start` 报错并删除这些 worktree。council 不运行它。 |
 | `verify`、`allowed` | 项目的验收命令，以及改动允许触及的路径（glob） |
 | `agents.<名字>.only` | glob：这个 agent 可选的模型（pi 能列出几十个） |
 | `agents.<名字>.models` | 按模型写 `use`、`tier`、`cost`、`vendor`；优先于 CLI 列表和研究结果 |
@@ -268,7 +269,7 @@ agent 通过 `<worktree>/.drover/` 里的文件汇报。这个目录在 git 里�
 
 - 第一次在某个仓库里使用时，Claude Code 和 Codex 会问是否信任它。`drover wait` 会把这个 agent 报告为
   `needs_look`；回答一次（`hc read <t>`，然后 `hc keys <t> ...`），之后它会记住。
-- `check` 在前台运行验收命令。测试很慢时，用 `hc run -- drover check <id>`，让调度者保持可联系。
+- `start` 在前台运行 `prepare`，`check` 在前台运行验收命令。很慢时，用 `hc run -- drover check <id>`（`start` 同理），让调度者保持可联系。
 - pi 没有沙箱：它做评审时靠 `guard` 保证只读，而不是它写不了。
 - 车道和尝试各有自己的 worktree（`<root>/<repo-name>-<hash6>/<id>--<part>`）和分支，`close` 会列出它们。带有未跟踪残留
   （`__pycache__`）的 worktree，在你合并分支后需要 `git worktree remove --force`。

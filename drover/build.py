@@ -13,10 +13,10 @@ import json
 import time
 from pathlib import Path
 
-from .core import (PART_RE, Fail, apply_diff, changed_files, changed_lines, check_id, end_terminal, git, hc,
-                   launch, legacy_worktree_of, load, load_config, main_repo, matches, needs_look, new_worktree, out,
-                   out_dir, render, run_shell, run_verify, save, stage, term_info, verify_reasons, wait_terminal,
-                   worktree_of)
+from .core import (PART_RE, Fail, apply_diff, changed_files, changed_lines, check_id, discard_worktree,
+                   end_terminal, git, hc, launch, legacy_worktree_of, load, load_config, main_repo, matches, needs_look,
+                   new_worktree, out, out_dir, prepare, render, run_shell, run_verify, save, stage, term_info,
+                   verify_reasons, wait_terminal, worktree_of)
 from .models import resolve
 from .review import read_review
 
@@ -58,6 +58,15 @@ def cmd_start(a) -> None:
             new_worktree(repo, pw, f"drover/{a.id}--{name}", base)
         parts[name] = {"worktree": str(pw), "globs": globs, "agent": None, "vendor": None, "terminal": None,
                        "byproducts": [], "reasons": [], "tree": None, "score": None, "verify": None}
+    if cfg["prepare"] and mode != "council":  # a council only reads
+        made = {w: f"drover/{a.id}", **{Path(p["worktree"]): f"drover/{a.id}--{n}" for n, p in parts.items()
+                                        if p["worktree"] != str(w)}}
+        try:
+            prepare(list(made), cfg["prepare"], cfg["verify_timeout"])
+        except BaseException:  # Ctrl-C too: a half-prepared task would only hold its id
+            for path, branch in made.items():
+                discard_worktree(repo, path, branch)
+            raise
     st = {
         "id": a.id, "mode": mode, "goal": goal, "repo": str(repo), "worktree": str(w), "branch": f"drover/{a.id}",
         "base": base, "verify": a.verify if a.verify is not None else cfg["verify"],

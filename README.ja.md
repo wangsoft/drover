@@ -125,6 +125,7 @@ drover はこのマシンにインストールされたコーディングエー�
 | `roles` | 大きな変更でのレビューの役割（`prompts/roles/<role>.md`）。既定はセキュリティ、エッジケース、シンプルさ、UX |
 | `large_lines` | 役割ごとに 1 体ずつレビュアーを付ける変更行数（既定 300） |
 | `max_rounds` | ユーザーに尋ねるまでの作成／修正ラウンド数（既定 3） |
+| `prepare` | 新しい worktree ごとに一度実行するコマンド（`uv sync`、`npm ci`）。worktree にはコミット済みのファイルしかなく、依存関係は入っていません。失敗するか、git に見えるファイルを残すと、`start` はエラーになり worktree を削除します。council では実行しません。 |
 | `verify`、`allowed` | プロジェクトの受け入れコマンドと、変更してよいパス（glob） |
 | `agents.<名前>.only` | glob：そのエージェントで選べるモデル（pi は数十個並ぶことがあります） |
 | `agents.<名前>.models` | モデルごとの `use`、`tier`、`cost`、`vendor`。CLI の一覧や調査結果より優先 |
@@ -279,7 +280,7 @@ drover propose <id>; drover judge <id>; drover tally <id>              #   提�
 
 - リポジトリで初めて使うとき、Claude Code と Codex はそのリポジトリを信頼するか尋ねます。`drover wait` はそのエージェントを
   `needs_look` と報告します。一度答えれば（`hc read <t>` のあと `hc keys <t> ...`）、以後は覚えています。
-- `check` は受け入れコマンドをフォアグラウンドで実行します。遅いテストなら `hc run -- drover check <id>` で実行し、調整役が応答できる状態を保ってください。
+- `start` は `prepare` を、`check` は受け入れコマンドをフォアグラウンドで実行します。遅い場合は `hc run -- drover check <id>`（`start` も同様）で実行し、調整役が応答できる状態を保ってください。
 - pi にはサンドボックスがありません。レビュー時の読み取り専用は、書けないことではなく `guard` で保証されます。
 - レーンと試行はそれぞれ専用の worktree（`<root>/<repo-name>-<hash6>/<id>--<part>`）とブランチを持ち、`close` が一覧を出します。
   未追跡の残りもの（`__pycache__`）がある worktree は、ブランチをマージしたあと `git worktree remove --force` が必要です。

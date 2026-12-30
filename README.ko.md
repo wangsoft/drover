@@ -122,6 +122,7 @@ drover는 이 컴퓨터에 설치된 코딩 에이전트를 씁니다. `drover s
 | `roles` | 큰 변경의 리뷰 역할(`prompts/roles/<role>.md`). 기본은 보안, 경계 상황, 단순성, UX |
 | `large_lines` | 역할마다 리뷰어를 한 명씩 붙이기 시작하는 변경 줄 수(기본 300) |
 | `max_rounds` | 사용자에게 묻기 전까지의 작성/수정 라운드 수(기본 3) |
+| `prepare` | 새 worktree마다 한 번 실행하는 명령(`uv sync`, `npm ci`). worktree에는 커밋된 파일만 있고 설치된 의존성은 없습니다. 실패하거나 git에 보이는 파일을 남기면 `start`가 오류를 내고 worktree를 삭제합니다. council에서는 실행하지 않습니다. |
 | `verify`, `allowed` | 프로젝트의 인수 명령과, 변경이 건드려도 되는 경로(glob) |
 | `agents.<이름>.only` | glob: 그 에이전트에서 고를 수 있는 모델(pi는 수십 개를 보여 줄 수 있습니다) |
 | `agents.<이름>.models` | 모델별 `use`, `tier`, `cost`, `vendor`. CLI 목록과 조사 결과보다 우선 |
@@ -273,7 +274,7 @@ worktree 루트 아래의 모든 저장소도 확인합니다. 작업과 각 파
 
 - 저장소에서 처음 쓸 때 Claude Code와 Codex는 그 저장소를 신뢰할지 묻습니다. `drover wait`는 그 에이전트를 `needs_look`으로
   보고합니다. 한 번 답하면(`hc read <t>` 다음 `hc keys <t> ...`) 이후에는 기억합니다.
-- `check`는 인수 명령을 포그라운드에서 실행합니다. 느린 테스트라면 `hc run -- drover check <id>`로 실행해 조율자가 응답할 수 있게 하세요.
+- `start`는 `prepare`를, `check`는 인수 명령을 포그라운드에서 실행합니다. 느리다면 `hc run -- drover check <id>`로(`start`도 마찬가지) 실행해 조율자가 응답할 수 있게 하세요.
 - pi에는 샌드박스가 없습니다. 리뷰할 때의 읽기 전용은 쓸 수 없어서가 아니라 `guard`로 보장됩니다.
 - 레인과 시도는 각자 전용 worktree(`<root>/<repo-name>-<hash6>/<id>--<part>`)와 브랜치를 가지며, `close`가 목록을 보여 줍니다.
   추적되지 않은 잔여물(`__pycache__`)이 있는 worktree는 브랜치를 병합한 뒤 `git worktree remove --force`가 필요합니다.
