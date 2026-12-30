@@ -3,6 +3,11 @@
 Versions follow [semver](https://semver.org): before 1.0, a minor version may change commands,
 config keys or the state file; each such change is listed here.
 
+## 0.2.1 — 2026-12-30
+
+- The `/drover` skill's report proposes a line for the project's `AGENTS.md` when a review finding shows
+  a rule that holds for the whole project, so later builders don't repeat it. You decide whether to add it.
+
 ## 0.2.0 — 2026-12-30
 
 - **`prepare`** (config key): a command drover runs once in each new worktree, such as `uv sync` or
