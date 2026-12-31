@@ -3,6 +3,12 @@
 Versions follow [semver](https://semver.org): before 1.0, a minor version may change commands,
 config keys or the state file; each such change is listed here.
 
+## 0.2.2 — 2026-12-31
+
+- Codex no longer asks whether to trust a new repository or worktree: drover trusts the folder it starts
+  Codex in, for that session only, and writes nothing to Codex's config. Codex then loads the repository's
+  own `.codex` settings without asking, so mind that when reviewing code you don't trust.
+
 ## 0.2.1 — 2026-12-30
 
 - The `/drover` skill's report proposes a line for the project's `AGENTS.md` when a review finding shows
