@@ -272,8 +272,10 @@ worktree 루트 아래의 모든 저장소도 확인합니다. 작업과 각 파
 
 ## 한계
 
-- 저장소에서 처음 쓸 때 Claude Code와 Codex는 그 저장소를 신뢰할지 묻습니다. `drover wait`는 그 에이전트를 `needs_look`으로
+- 저장소에서 처음 쓸 때 Claude Code는 그 저장소를 신뢰할지 묻습니다. `drover wait`는 그 에이전트를 `needs_look`으로
   보고합니다. 한 번 답하면(`hc read <t>` 다음 `hc keys <t> ...`) 이후에는 기억합니다.
+  Codex는 묻지 않습니다. drover가 Codex를 시작하는 폴더를 그 세션에서만 신뢰합니다. 그러면 Codex가 저장소의
+  `.codex` 설정을 불러오므로, 신뢰하지 않는 코드를 리뷰할 때는 주의하세요.
 - `start`는 `prepare`를, `check`는 인수 명령을 포그라운드에서 실행합니다. 느리다면 `hc run -- drover check <id>`로(`start`도 마찬가지) 실행해 조율자가 응답할 수 있게 하세요.
 - pi에는 샌드박스가 없습니다. 리뷰할 때의 읽기 전용은 쓸 수 없어서가 아니라 `guard`로 보장됩니다.
 - 레인과 시도는 각자 전용 worktree(`<root>/<repo-name>-<hash6>/<id>--<part>`)와 브랜치를 가지며, `close`가 목록을 보여 줍니다.

@@ -237,6 +237,10 @@ def launch(st: dict, name: str, cwd: str, argv: list[str], prompt: str, task=Non
     if st.get("auto"):
         st["auto"]["agents"] += 1  # counted against the budget
     tail = [] if task == "send" else [*(task or []), prompt]
+    if Path(argv[0]).name == "codex":
+        # Trust this folder for this session only, so no dialog; Codex matches the real path, not a symlink.
+        folder = json.dumps(os.path.realpath(cwd), ensure_ascii=False)
+        argv = [argv[0], "-c", f'projects={{{folder}={{trust_level="trusted"}}}}', *argv[1:]]
     r = hc("run", "--bg", "--json", "--name", name, "--cwd", cwd, "--", *argv, *tail)
     if task == "send":
         settle(r["address"])

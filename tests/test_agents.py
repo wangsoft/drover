@@ -80,6 +80,14 @@ class AgentsTest(Base):
                               "DROVER_QUIET_LIMIT": "1"})
         self.assertEqual(r["needs_look"], ["t1-build"])
 
+    def test_codex_trusts_the_real_path_of_its_worktree(self):
+        self.install("codex")
+        w, _ = self.start()
+        self.run_cli("build", "t1")
+        run = [c for c in self.calls() if c[0] == "run"][-1]
+        argv = run[run.index("--") + 1:]
+        self.assertEqual(argv[:3], ["codex", "-c", 'projects={"%s"={trust_level="trusted"}}' % os.path.realpath(w)])
+
     def test_gemini_trust_dialog(self):
         self.install("gemini")
         self.start("--verify", "true")

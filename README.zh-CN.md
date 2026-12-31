@@ -267,8 +267,10 @@ agent 通过 `<worktree>/.drover/` 里的文件汇报。这个目录在 git 里�
 
 ## 局限
 
-- 第一次在某个仓库里使用时，Claude Code 和 Codex 会问是否信任它。`drover wait` 会把这个 agent 报告为
+- 第一次在某个仓库里使用时，Claude Code 会问是否信任它。`drover wait` 会把这个 agent 报告为
   `needs_look`；回答一次（`hc read <t>`，然后 `hc keys <t> ...`），之后它会记住。
+  Codex 不会问：drover 信任启动 Codex 的那个文件夹，只在该次会话有效。Codex 随后会加载仓库自带的 `.codex` 设置，
+  审查你不信任的代码时请留意。
 - `start` 在前台运行 `prepare`，`check` 在前台运行验收命令。很慢时，用 `hc run -- drover check <id>`（`start` 同理），让调度者保持可联系。
 - pi 没有沙箱：它做评审时靠 `guard` 保证只读，而不是它写不了。
 - 车道和尝试各有自己的 worktree（`<root>/<repo-name>-<hash6>/<id>--<part>`）和分支，`close` 会列出它们。带有未跟踪残留

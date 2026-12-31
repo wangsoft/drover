@@ -278,8 +278,10 @@ drover propose <id>; drover judge <id>; drover tally <id>              #   提�
 
 ## 制限
 
-- リポジトリで初めて使うとき、Claude Code と Codex はそのリポジトリを信頼するか尋ねます。`drover wait` はそのエージェントを
+- リポジトリで初めて使うとき、Claude Code はそのリポジトリを信頼するか尋ねます。`drover wait` はそのエージェントを
   `needs_look` と報告します。一度答えれば（`hc read <t>` のあと `hc keys <t> ...`）、以後は覚えています。
+  Codex は尋ねません。drover が Codex を起動するフォルダを、そのセッションに限って信頼します。その場合 Codex は
+  リポジトリ内の `.codex` 設定を読み込むので、信頼できないコードをレビューするときは注意してください。
 - `start` は `prepare` を、`check` は受け入れコマンドをフォアグラウンドで実行します。遅い場合は `hc run -- drover check <id>`（`start` も同様）で実行し、調整役が応答できる状態を保ってください。
 - pi にはサンドボックスがありません。レビュー時の読み取り専用は、書けないことではなく `guard` で保証されます。
 - レーンと試行はそれぞれ専用の worktree（`<root>/<repo-name>-<hash6>/<id>--<part>`）とブランチを持ち、`close` が一覧を出します。

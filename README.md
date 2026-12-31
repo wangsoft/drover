@@ -299,8 +299,10 @@ reached.
 
 ## Limits
 
-- On first use in a repo, Claude Code and Codex ask whether to trust it. `drover wait` reports the
+- On first use in a repo, Claude Code asks whether to trust it. `drover wait` reports the
   agent as `needs_look`; answer once (`hc read <t>`, then `hc keys <t> ...`) and it remembers.
+  Codex doesn't ask: drover trusts the folder it starts Codex in, for that session only. Codex then
+  loads the repo's own `.codex` settings, so mind that when reviewing code you don't trust.
 - `start` runs `prepare`, and `check` the acceptance command, in the foreground. For a slow suite, run
   `hc run -- drover check <id>` (the same for `start`) so the coordinator stays reachable.
 - pi has no sandbox: its reviews rely on `guard`, not on being unable to write.
